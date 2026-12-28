@@ -1,0 +1,55 @@
+name: Build TemPad OS firmware
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: TemPad unit tests
+        run: |
+          g++ -std=c++17 -O2 -I firmware/src firmware/test/tempad/test_tempad.cpp -o /tmp/tempad_tests
+          /tmp/tempad_tests
+      - name: CrossPoint host tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libexpat1-dev zlib1g-dev
+          cmake -S firmware/test -B /tmp/crosspoint-test -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/crosspoint-test -j"$(nproc)"
+          ctest --test-dir /tmp/crosspoint-test --output-on-failure -j"$(nproc)"
+
+  firmware:
+    runs-on: ubuntu-latest
+    needs: host-tests
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [x3, x4, default, x4c, x4pro]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-venv
+          python -m pip install -U pip
+          pip install -U "https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip"
+      - name: Build ${{ matrix.env }}
+        working-directory: firmware
+        run: pio run -e ${{ matrix.env }}
+      - name: Upload firmware.bin
+        uses: actions/upload-artifact@v4
+        with:
+          name: tempad-${{ matrix.env }}
+          path: firmware/.pio/build/${{ matrix.env }}/firmware.bin
+          if-no-files-found: error

@@ -12,3 +12,10 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+firmware/.pio/
+firmware/.cache/
+firmware/build/
+firmware/compile_commands.json
+firmware/lib/I18n/I18nKeys.h
+firmware/lib/I18n/I18nStrings.h
+firmware/lib/I18n/I18nStrings.cpp
