@@ -44,6 +44,22 @@ jobs:
           sudo apt-get install -y python3-venv
           python -m pip install -U pip
           pip install -U "https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip"
+          pip install -U "littlefs-python>=0.16.0" "fatfs-ng>=0.1.14" "pyyaml>=6.0.2" \
+            "rich-click>=1.8.6" "zopfli>=0.2.2" "intelhex>=2.3.0" "rich>=14.0.0" "urllib3<2" \
+            "cryptography>=45.0.3" "certifi>=2025.8.3" "ecdsa>=0.19.1" "bitstring>=4.3.1" \
+            "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
+          pio settings set check_platformio_interval 0
+      - name: Pin pioarduino core inside the platform penv
+        working-directory: firmware
+        run: |
+          set -euo pipefail
+          # C3 tuned envs rebuild the Arduino core with a nested pio run from
+          # ~/.platformio/penv. That penv otherwise upgrades pioarduino past
+          # 6.1.19, which swaps tool-scons mid-build and fails with
+          # "No module named 'SCons.Tool.FortranCommon'".
+          pio pkg install -e ${{ matrix.env }}
+          ~/.platformio/penv/bin/python -m pip install "pioarduino==6.1.19"
+          ~/.platformio/penv/bin/pio --version
       - name: Build ${{ matrix.env }}
         working-directory: firmware
         run: pio run -e ${{ matrix.env }}
