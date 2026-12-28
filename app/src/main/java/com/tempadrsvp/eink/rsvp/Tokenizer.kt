@@ -12,7 +12,8 @@ data class RsvpToken(
 
 data class ChapterText(
     val title: String,
-    val text: String
+    val text: String,
+    val page: Int = 0
 )
 
 data class TokenizedBook(

@@ -11,12 +11,14 @@ object TxtParser {
     fun parse(bytes: ByteArray, title: String, id: String, sourcePath: String? = null): BookDocument {
         val text = decode(bytes).replace("\u0000", "")
         val chapters = splitChapters(text)
+        val contents = chapters.mapIndexed { index, chapter -> TocEntry(chapter.title, index) }
         return BookDocument(
             id = id,
             title = title.ifBlank { "TEXT" },
             chapters = chapters,
             sourceType = SourceType.TXT,
-            sourcePath = sourcePath
+            sourcePath = sourcePath,
+            contents = contents
         )
     }
 

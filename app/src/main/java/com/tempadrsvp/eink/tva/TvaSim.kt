@@ -3,19 +3,8 @@ package com.tempadrsvp.eink.tva
 import com.tempadrsvp.eink.i18n.L10n
 import com.tempadrsvp.eink.ui.Telemetry
 
-data class TvaBranch(
-    val id: String,
-    val nameEn: String,
-    val nameBm: String,
-    val universeId: String,
-    val nexusEn: String,
-    val nexusBm: String,
-    val variance: Int,
-    val coords: String,
-    val sacred: Boolean
-) {
-    fun name(): String = if (L10n.isBm) nameBm else nameEn
-    fun nexus(): String = if (L10n.isBm) nexusBm else nexusEn
+enum class TvaScreen {
+    SEARCH, MONITOR, LINEUP, ARCHIVE, INCURSION, TIMELINE, GUIDE, IDENTITY, CHRONO, DOWNLOAD
 }
 
 data class TvaTelemetry(
@@ -29,129 +18,149 @@ data class TvaTelemetry(
 )
 
 /**
- * Pure TVA TemPad simulation state. Branches can be selected, pruned, and
- * jumped with a Time Door. Sacred Timeline pruning mirrors remaining branches.
+ * TVA TemPad state: named Earths, prune archive, Time Door timeline,
+ * globe rotation, and the screen the monitor is showing.
  */
 class TvaSimState(
-    val branches: List<TvaBranch> = defaultBranches()
+    val earths: List<EarthRecord> = EarthCatalog.earths
 ) {
     var selectedIndex: Int = 0
         private set
-    private val prunedIds = LinkedHashSet<String>()
+    var globeStep: Int = 0
+        private set
+    var screen: TvaScreen = TvaScreen.MONITOR
+        private set
+    var guideIndex: Int = 0
+        private set
+    var alertShowing: Boolean = false
+        private set
+    var exitRequested: Boolean = false
+        private set
     var lastEvent: String = ""
         private set
-    var doorOpen: Boolean = false
-        private set
+    private val prunedIds = LinkedHashSet<String>()
 
-    fun selected(): TvaBranch = branches[selectedIndex.coerceIn(0, branches.lastIndex)]
+    fun selected(): EarthRecord = earths[selectedIndex.coerceIn(0, earths.lastIndex)]
 
     fun isPruned(id: String): Boolean = id in prunedIds
 
+    fun pruned(): List<EarthRecord> = earths.filter { it.id in prunedIds }
+
     fun prunedCount(): Int = prunedIds.size
 
-    fun activeCount(): Int = branches.count { it.id !in prunedIds }
+    fun activeCount(): Int = earths.count { it.id !in prunedIds }
+
+    fun statusOf(earth: EarthRecord): EarthStatus = when {
+        earth.id in prunedIds -> EarthStatus.PRUNED
+        else -> earth.catalogStatus
+    }
 
     fun select(index: Int) {
-        if (branches.isEmpty()) return
-        selectedIndex = index.coerceIn(0, branches.lastIndex)
-        doorOpen = false
+        if (earths.isEmpty()) return
+        selectedIndex = index.coerceIn(0, earths.lastIndex)
+        exitRequested = false
+    }
+
+    fun stepEarth(delta: Int) {
+        if (earths.isEmpty()) return
+        val next = (selectedIndex + delta).mod(earths.size)
+        selectedIndex = next
+        rotate(delta)
+    }
+
+    fun rotate(delta: Int) {
+        globeStep = (globeStep + delta).mod(GLOBE_STEPS)
+    }
+
+    fun open(screen: TvaScreen) {
+        this.screen = screen
+        if (screen != TvaScreen.INCURSION) alertShowing = false
+        exitRequested = false
     }
 
     fun pruneSelected(): Boolean {
-        val branch = selected()
-        if (branch.sacred) {
+        val earth = selected()
+        if (earth.sacred) {
             lastEvent = L10n.sacredHold()
             return false
         }
-        if (branch.id in prunedIds) {
+        if (earth.id in prunedIds) {
             lastEvent = L10n.pruned()
             return false
         }
-        prunedIds.add(branch.id)
+        prunedIds.add(earth.id)
         lastEvent = L10n.branchPruned()
-        doorOpen = false
         return true
     }
 
-    fun timeDoor(): TvaBranch? {
-        val next = branches.indices.firstOrNull { i ->
-            i != selectedIndex && branches[i].id !in prunedIds
-        } ?: branches.indices.firstOrNull { branches[it].id !in prunedIds }
-        if (next == null) {
-            lastEvent = L10n.sacredHold()
-            return null
-        }
-        selectedIndex = next
-        doorOpen = true
+    fun openTimeDoor() {
+        screen = TvaScreen.TIMELINE
         lastEvent = L10n.doorOpen()
-        return selected()
     }
 
-    fun timelinePageCount(): Int = branches.size.coerceAtLeast(1)
-
-    fun timelineCurrentPage(): Int {
-        val active = branches.mapIndexedNotNull { i, b -> if (b.id !in prunedIds) i else null }
-        if (active.isEmpty()) return timelinePageCount()
-        val pos = active.indexOf(selectedIndex).let { if (it < 0) 0 else it }
-        return (pos + 1).coerceIn(1, active.size.coerceAtLeast(1))
+    fun openArchive() {
+        screen = TvaScreen.ARCHIVE
     }
 
-    fun timelineActivePages(): Int = activeCount().coerceAtLeast(1)
+    fun backToReality() {
+        exitRequested = true
+        screen = TvaScreen.MONITOR
+        alertShowing = false
+    }
 
-    fun telemetry(branch: TvaBranch = selected()): TvaTelemetry {
-        val status = when {
-            branch.id in prunedIds -> L10n.pruned()
-            branch.sacred -> L10n.sacredHold()
-            else -> L10n.active()
-        }
+    fun popIncursion() {
+        alertShowing = true
+    }
+
+    fun openIncursion() {
+        alertShowing = false
+        screen = TvaScreen.INCURSION
+    }
+
+    fun dismissAlert() {
+        alertShowing = false
+    }
+
+    fun stepGuide(delta: Int) {
+        val last = ObGuidebook.entries.lastIndex
+        guideIndex = (guideIndex + delta).coerceIn(0, last)
+    }
+
+    /** Collision pair: the selected Earth and the next catalog Earth. */
+    fun incursionPair(): Pair<EarthRecord, EarthRecord> {
+        val a = selected()
+        val b = earths[(selectedIndex + 1) % earths.size]
+        return a to b
+    }
+
+    fun telemetry(earth: EarthRecord = selected()): TvaTelemetry {
+        val status = statusLabel(statusOf(earth))
+        val variance = (earth.globeSeed % 90) + 8
         return TvaTelemetry(
-            universeId = branch.universeId,
-            nexusEvent = branch.nexus(),
-            varianceEnergy = "${branch.variance} VE",
-            coordinates = branch.coords,
-            morse = Telemetry.morse(branch.universeId.replace("-", " ")),
-            binary = Telemetry.binaryTag(branch.variance, 8),
+            universeId = earth.designation,
+            nexusEvent = earth.nexus(),
+            varianceEnergy = "$variance VE",
+            coordinates = coords(earth),
+            morse = Telemetry.morse(earth.designation.replace("-", " ")),
+            binary = Telemetry.binaryTag(variance, 8),
             status = status
         )
     }
 
+    fun statusLabel(status: EarthStatus): String = when (status) {
+        EarthStatus.SACRED -> L10n.t("SACRED", "SUCI")
+        EarthStatus.ACTIVE -> L10n.t("ACTIVE", "AKTIF")
+        EarthStatus.PRUNED -> L10n.pruned()
+        EarthStatus.INCURSION -> L10n.t("INCURSION", "INKURSI")
+    }
+
+    private fun coords(earth: EarthRecord): String {
+        val a = (earth.globeSeed % 90)
+        val b = (earth.globeSeed / 7) % 180
+        return "%02d.%02dN  %03d.%02dW".format(a, earth.globeSeed % 60, b, (earth.globeSeed / 3) % 60)
+    }
+
     companion object {
-        fun defaultBranches(): List<TvaBranch> = listOf(
-            TvaBranch(
-                "e616", "EARTH-616  SACRED", "BUMI-616  SUCI",
-                "EARTH-616", "PRIME SACRED LINE", "GARIS SUCI UTAMA",
-                12, "616.00.01", true
-            ),
-            TvaBranch(
-                "e838", "EARTH-838", "BUMI-838",
-                "EARTH-838", "ILLUMINATI VARIANT", "VARIAN ILLUMINATI",
-                47, "838.14.22", false
-            ),
-            TvaBranch(
-                "b1949", "STEVE ROGERS 1949", "STEVE ROGERS 1949",
-                "BRANCH-1949", "POST-WAR BRANCH", "CABANG PASCA PERANG",
-                63, "1949.07.04", false
-            ),
-            TvaBranch(
-                "lam1", "LAMENTIS-1", "LAMENTIS-1",
-                "LAMENTIS-1", "MOON COLLISION", "PERLANGGARAN BULAN",
-                81, "LAM.01.77", false
-            ),
-            TvaBranch(
-                "void", "VOID AT END OF TIME", "KEHAMPAAN HUJUNG MASA",
-                "VOID-EOT", "ALIOTH THRESHOLD", "AMBANG ALIOTH",
-                99, "END.00.00", false
-            ),
-            TvaBranch(
-                "e199999", "EARTH-199999", "BUMI-199999",
-                "EARTH-199999", "NEW YORK 2012 BRANCH", "CABANG NEW YORK 2012",
-                38, "199999.12.05", false
-            ),
-            TvaBranch(
-                "tva", "TVA HEADQUARTERS", "IBU PEJABAT PVM",
-                "TVA-HQ", "OUTSIDE TIME", "DI LUAR MASA",
-                4, "TVA.00.HQ", true
-            )
-        )
+        const val GLOBE_STEPS = 8
     }
 }

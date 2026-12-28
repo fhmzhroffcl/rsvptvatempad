@@ -42,31 +42,54 @@ object EpubParser {
             }
 
             val spineIds = opf.select("spine > itemref").map { it.attr("idref") }.filter { it.isNotBlank() }
-            val tocTitles = loadTocTitles(zip, opf, manifest, opfDir)
+            val toc = loadToc(zip, opf, manifest, opfDir)
+            val tocTitles = LinkedHashMap<String, String>()
+            toc.forEach { entry ->
+                if (entry.href.isNotBlank() && entry.title.isNotBlank()) {
+                    tocTitles.putIfAbsent(entry.href, entry.title)
+                }
+            }
 
             val chapters = ArrayList<ChapterText>()
+            val hrefToChapter = LinkedHashMap<String, Int>()
             val ids = if (spineIds.isNotEmpty()) spineIds else manifest.values
                 .filter { it.isHtml() }
                 .map { it.id }
 
-            ids.forEachIndexed { index, idref ->
-                val item = manifest[idref] ?: return@forEachIndexed
-                if (!item.isHtml()) return@forEachIndexed
+            ids.forEach { idref ->
+                val item = manifest[idref] ?: return@forEach
+                if (!item.isHtml()) return@forEach
                 val path = resolve(opfDir, item.href)
-                val html = readZip(zip, path) ?: return@forEachIndexed
+                val html = readZip(zip, path) ?: return@forEach
                 val text = htmlToText(html)
-                if (text.isBlank()) return@forEachIndexed
+                if (text.isBlank()) return@forEach
                 val chapterTitle = tocTitles[normalizeHref(item.href)]
                     ?: tocTitles[normalizeHref(path)]
                     ?: firstHeading(html)
                     ?: "Chapter ${chapters.size + 1}"
+                val chapterIndex = chapters.size
                 chapters.add(ChapterText(chapterTitle, text))
+                hrefToChapter[normalizeHref(item.href)] = chapterIndex
+                hrefToChapter[normalizeHref(path)] = chapterIndex
+                hrefToChapter[normalizeHref(path.substringAfterLast('/'))] = chapterIndex
             }
 
             if (chapters.isEmpty()) {
                 throw IllegalArgumentException("EPUB contains no readable spine text")
             }
-            return BookDocument(id, title, chapters, SourceType.EPUB, sourcePath = file.absolutePath)
+            val contents = toc.mapNotNull { entry ->
+                val chapter = hrefToChapter[entry.href]
+                    ?: hrefToChapter[entry.href.substringAfterLast('/')]
+                    ?: return@mapNotNull null
+                TocEntry(entry.title, chapter, entry.level)
+            }.ifEmpty {
+                chapters.mapIndexed { index, chapter -> TocEntry(chapter.title, index) }
+            }
+            return BookDocument(
+                id, title, chapters, SourceType.EPUB,
+                sourcePath = file.absolutePath,
+                contents = contents
+            )
         }
     }
 
@@ -124,27 +147,67 @@ object EpubParser {
         return doc.selectFirst("rootfile")?.attr("full-path")?.takeIf { it.isNotBlank() }
     }
 
-    private fun loadTocTitles(
+    private data class TocHit(val title: String, val href: String, val level: Int)
+
+    /** EPUB 3 nav first, then EPUB 2 NCX. Order follows the document. */
+    internal fun parseNavToc(html: String): List<Pair<String, String>> {
+        return parseNavTocLeveled(html).map { it.first to it.second }
+    }
+
+    internal fun parseNcxToc(xml: String): List<Pair<String, String>> {
+        return parseNcxTocLeveled(xml).map { it.first to it.second }
+    }
+
+    private fun parseNavTocLeveled(html: String): List<Triple<String, String, Int>> {
+        val nav = Jsoup.parse(html)
+        val root = nav.selectFirst("nav[*|type=toc], nav[epub\\:type=toc], nav#toc, nav") ?: nav
+        val out = ArrayList<Triple<String, String, Int>>()
+        root.select("a[href]").forEach { a ->
+            val href = normalizeHref(a.attr("href"))
+            val label = a.text().trim()
+            if (href.isBlank() || label.isBlank()) return@forEach
+            var level = 0
+            var parent = a.parent()
+            while (parent != null) {
+                if (parent.tagName().equals("ol", true) || parent.tagName().equals("ul", true)) level++
+                parent = parent.parent()
+            }
+            out.add(Triple(label, href, (level - 1).coerceAtLeast(0)))
+        }
+        return out
+    }
+
+    private fun parseNcxTocLeveled(xml: String): List<Triple<String, String, Int>> {
+        val ncx = Jsoup.parse(xml, "", Parser.xmlParser())
+        val out = ArrayList<Triple<String, String, Int>>()
+        fun walk(node: org.jsoup.nodes.Element, level: Int) {
+            node.children().filter { it.tagName().equals("navPoint", true) }.forEach { np ->
+                val label = np.selectFirst("navLabel > text, text")?.text()?.trim().orEmpty()
+                val src = np.selectFirst("content")?.attr("src").orEmpty()
+                val href = normalizeHref(src)
+                if (href.isNotBlank() && label.isNotBlank()) out.add(Triple(label, href, level))
+                walk(np, level + 1)
+            }
+        }
+        val map = ncx.selectFirst("navMap") ?: ncx
+        walk(map, 0)
+        return out
+    }
+
+    private fun loadToc(
         zip: ZipFile,
         opf: Document,
         manifest: Map<String, ManifestItem>,
         opfDir: String
-    ): Map<String, String> {
-        val titles = LinkedHashMap<String, String>()
-        // EPUB3 nav
+    ): List<TocHit> {
         val navItem = manifest.values.firstOrNull { it.properties.split(' ').contains("nav") }
         if (navItem != null) {
             val navHtml = readZip(zip, resolve(opfDir, navItem.href))
             if (navHtml != null) {
-                val nav = Jsoup.parse(navHtml)
-                nav.select("nav a[href], a[href]").forEach { a ->
-                    val href = normalizeHref(a.attr("href"))
-                    val label = a.text().trim()
-                    if (href.isNotBlank() && label.isNotBlank()) titles.putIfAbsent(href, label)
-                }
+                val hits = parseNavTocLeveled(navHtml).map { TocHit(it.first, it.second, it.third) }
+                if (hits.isNotEmpty()) return hits
             }
         }
-        // EPUB2 NCX
         val ncxId = opf.selectFirst("spine")?.attr("toc")
         val ncxItem = when {
             !ncxId.isNullOrBlank() -> manifest[ncxId]
@@ -153,16 +216,10 @@ object EpubParser {
         if (ncxItem != null) {
             val ncxXml = readZip(zip, resolve(opfDir, ncxItem.href))
             if (ncxXml != null) {
-                val ncx = Jsoup.parse(ncxXml, "", Parser.xmlParser())
-                ncx.select("navPoint").forEach { np ->
-                    val label = np.selectFirst("navLabel > text, text")?.text()?.trim().orEmpty()
-                    val src = np.selectFirst("content")?.attr("src").orEmpty()
-                    val href = normalizeHref(src)
-                    if (href.isNotBlank() && label.isNotBlank()) titles.putIfAbsent(href, label)
-                }
+                return parseNcxTocLeveled(ncxXml).map { TocHit(it.first, it.second, it.third) }
             }
         }
-        return titles
+        return emptyList()
     }
 
     private fun htmlToText(html: String): String {

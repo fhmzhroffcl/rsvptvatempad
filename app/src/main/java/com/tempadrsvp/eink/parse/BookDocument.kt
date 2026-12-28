@@ -10,7 +10,8 @@ data class BookDocument(
     val chapters: List<ChapterText>,
     val sourceType: SourceType,
     val sourcePath: String? = null,
-    val pageCount: Int = 0
+    val pageCount: Int = 0,
+    val contents: List<TocEntry> = emptyList()
 ) {
     val plainText: String
         get() = chapters.joinToString("\n\n") { it.text }

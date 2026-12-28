@@ -30,6 +30,7 @@ class BookShelfView @JvmOverloads constructor(
     interface Listener {
         fun onOpen(book: ShelfBook)
         fun onPage(delta: Int)
+        fun onBookMenu(book: ShelfBook) {}
     }
 
     private val stroke = Paint().apply {
@@ -70,6 +71,7 @@ class BookShelfView @JvmOverloads constructor(
     private var pageSize: Int = 4
     private var downX = 0f
     private var downY = 0f
+    private var downAt = 0L
 
     fun lastPage(): Int {
         if (items.isEmpty()) return 0
@@ -145,9 +147,17 @@ class BookShelfView @JvmOverloads constructor(
         if (event.action == MotionEvent.ACTION_DOWN) {
             downX = event.x
             downY = event.y
+            downAt = event.eventTime
             return true
         }
         if (event.action != MotionEvent.ACTION_UP) return true
+        val held = event.eventTime - downAt
+        if (held >= 450L) {
+            hitRects.firstOrNull { it.first.contains(event.x, event.y) }?.let {
+                listener?.onBookMenu(it.second)
+                return true
+            }
+        }
         val x = event.x
         if (x < 24f && page > 0) {
             pageBy(-1)

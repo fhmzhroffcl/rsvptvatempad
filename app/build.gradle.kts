@@ -13,8 +13,8 @@ android {
         applicationId = "com.tempadrsvp.eink"
         minSdk = 26
         targetSdk = 30
-        versionCode = 6
-        versionName = "5.1.0"
+        versionCode = 7
+        versionName = "5.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Pure Java/Kotlin only — no NDK, no ABI splits, no 64-bit .so files.
         ndk {
