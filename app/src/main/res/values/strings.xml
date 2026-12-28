@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TemPad RSVP</string>
+    <string name="paste_title">PASTE TEXT</string>
+    <string name="paste_hint">Paste or type text for RSVP</string>
+    <string name="paste_read">READ</string>
+    <string name="paste_cancel">CANCEL</string>
+    <string name="open_title">ARCHIVE ACCESS</string>
+    <string name="open_browse">BROWSE FILE</string>
+    <string name="open_sample">SAMPLE TEXT</string>
+    <string name="open_close">CLOSE</string>
+    <string name="settings_title">TEMPAD SETTINGS</string>
+    <string name="loading">LOADING ARCHIVE</string>
+    <string name="error_load">UNABLE TO READ FILE</string>
+    <string name="grant_storage">GRANT STORAGE</string>
+    <string name="browse_title">BROWSE FILES</string>
+</resources>

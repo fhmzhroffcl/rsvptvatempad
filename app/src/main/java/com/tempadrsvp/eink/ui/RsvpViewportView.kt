@@ -1,0 +1,286 @@
+package com.tempadrsvp.eink.ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.util.AttributeSet
+import android.view.MotionEvent
+import android.view.View
+import com.tempadrsvp.eink.rsvp.RsvpOptions
+import kotlin.math.ceil
+import kotlin.math.max
+
+/**
+ * RSVP viewport supporting ORP, CENTER, BIONIC, and CONTEXT modes.
+ * During playback this is the only view that invalidates.
+ */
+class RsvpViewportView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    interface Listener {
+        fun onCenterTap()
+        fun onLeftTap()
+        fun onRightTap()
+    }
+
+    private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.MONOSPACE
+        textAlign = Paint.Align.LEFT
+    }
+    private val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        textAlign = Paint.Align.LEFT
+        isFakeBoldText = true
+    }
+    private val invertPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        textAlign = Paint.Align.LEFT
+        isFakeBoldText = true
+    }
+    private val tickPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f
+    }
+    private val guidePaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+    }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.MONOSPACE
+        textAlign = Paint.Align.CENTER
+    }
+    private val contextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.MONOSPACE
+        textAlign = Paint.Align.CENTER
+    }
+    private val fill = Paint().apply { style = Paint.Style.FILL }
+
+    var palette: Palette = Palette.LIGHT
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var listener: Listener? = null
+    var fontPx: Float = 48f
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var rsvpMode: Int = RsvpOptions.MODE_ORP
+    var focalStyle: Int = RsvpOptions.FOCAL_BOLD_TICKS
+    var anchorPct: Int = 36
+    var fontFamily: Int = RsvpOptions.FONT_MONO
+    var holdLabel: String = "HOLD"
+
+    private var word: String = ""
+    private var focalIndex: Int = 0
+    private var playing: Boolean = false
+    private var prevWord: String = ""
+    private var nextWord: String = ""
+    var emptyHint: String = "TAP CENTER OR [PLAY]"
+
+    fun showWord(
+        text: String,
+        focal: Int,
+        isPlaying: Boolean,
+        previous: String = "",
+        next: String = ""
+    ) {
+        word = text
+        focalIndex = focal.coerceIn(0, (text.length - 1).coerceAtLeast(0))
+        playing = isPlaying
+        prevWord = previous
+        nextWord = next
+        invalidate()
+    }
+
+    fun applyTypeface() {
+        val base = when (fontFamily) {
+            RsvpOptions.FONT_SANS -> Typeface.SANS_SERIF
+            RsvpOptions.FONT_SERIF -> Typeface.SERIF
+            else -> Typeface.MONOSPACE
+        }
+        wordPaint.typeface = base
+        boldPaint.typeface = Typeface.create(base, Typeface.BOLD)
+        invertPaint.typeface = Typeface.create(base, Typeface.BOLD)
+        hintPaint.typeface = base
+        contextPaint.typeface = base
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(palette.bg)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        tickPaint.color = palette.fg
+        guidePaint.color = palette.fg
+        wordPaint.color = palette.fg
+        boldPaint.color = palette.fg
+        invertPaint.color = palette.bg
+        hintPaint.color = palette.fg
+        contextPaint.color = palette.fg
+        fill.color = palette.fg
+        wordPaint.textSize = fontPx
+        boldPaint.textSize = fontPx
+        invertPaint.textSize = fontPx
+        hintPaint.textSize = fontPx * 0.28f
+        contextPaint.textSize = fontPx * 0.32f
+
+        val useOrp = rsvpMode == RsvpOptions.MODE_ORP || rsvpMode == RsvpOptions.MODE_BIONIC
+        val anchorX = if (useOrp) w * (anchorPct / 100f) else w * 0.50f
+        val baseline = h * 0.58f
+
+        canvas.drawLine(16f, h * 0.22f, w - 16f, h * 0.22f, guidePaint)
+        canvas.drawLine(16f, h * 0.82f, w - 16f, h * 0.82f, guidePaint)
+
+        var y = h * 0.30f
+        while (y < h * 0.74f) {
+            canvas.drawLine(8f, y, 16f, y, tickPaint)
+            canvas.drawLine(w - 16f, y, w - 8f, y, tickPaint)
+            y += 10f
+        }
+
+        if (word.isEmpty()) {
+            canvas.drawText(emptyHint, w / 2f, baseline, hintPaint)
+            return
+        }
+
+        if (rsvpMode == RsvpOptions.MODE_CONTEXT) {
+            if (prevWord.isNotBlank()) canvas.drawText(prevWord, w / 2f, h * 0.34f, contextPaint)
+            if (nextWord.isNotBlank()) canvas.drawText(nextWord, w / 2f, h * 0.78f, contextPaint)
+        }
+
+        when (rsvpMode) {
+            RsvpOptions.MODE_BIONIC -> drawBionic(canvas, anchorX, baseline, useOrp)
+            RsvpOptions.MODE_CENTER, RsvpOptions.MODE_CONTEXT -> drawCentered(canvas, w, baseline)
+            else -> drawOrp(canvas, anchorX, baseline)
+        }
+
+        if (!playing) {
+            hintPaint.textSize = fontPx * 0.24f
+            canvas.drawText(holdLabel, w / 2f, h * 0.16f, hintPaint)
+        }
+    }
+
+    private fun drawOrp(canvas: Canvas, anchorX: Float, baseline: Float) {
+        val idx = focalIndex.coerceIn(0, word.lastIndex)
+        val before = word.substring(0, idx)
+        val focal = word.substring(idx, idx + 1)
+        val after = word.substring(idx + 1)
+        val beforeW = wordPaint.measureText(before)
+        val focalW = boldPaint.measureText(focal)
+        val startX = anchorX - beforeW - focalW / 2f
+        canvas.drawText(before, startX, baseline, wordPaint)
+        drawFocal(canvas, focal, startX + beforeW, baseline, focalW, anchorX)
+        canvas.drawText(after, startX + beforeW + focalW, baseline, wordPaint)
+        drawTicks(canvas, anchorX, baseline)
+    }
+
+    private fun drawCentered(canvas: Canvas, w: Float, baseline: Float) {
+        val paint = if (focalStyle == RsvpOptions.FOCAL_NONE) wordPaint else boldPaint
+        val textW = paint.measureText(word)
+        val startX = (w - textW) / 2f
+        canvas.drawText(word, startX, baseline, paint)
+        if (focalStyle == RsvpOptions.FOCAL_UNDERLINE) {
+            canvas.drawLine(startX, baseline + 4f, startX + textW, baseline + 4f, tickPaint)
+        }
+    }
+
+    private fun drawBionic(canvas: Canvas, anchorX: Float, baseline: Float, useOrp: Boolean) {
+        val parts = word.split(' ')
+        val boldLens = parts.map { part ->
+            val letters = part.count { it.isLetterOrDigit() }.coerceAtLeast(1)
+            ceil(letters * 0.40).toInt().coerceAtLeast(1)
+        }
+        var total = 0f
+        parts.forEachIndexed { i, part ->
+            total += boldPaint.measureText(part.take(boldLens[i])) + wordPaint.measureText(part.drop(boldLens[i]))
+            if (i < parts.lastIndex) total += wordPaint.measureText(" ")
+        }
+        var x = if (useOrp) {
+            val idx = focalIndex.coerceIn(0, word.lastIndex)
+            val before = word.substring(0, idx)
+            anchorX - measureBionicPrefix(before)
+        } else {
+            (width - total) / 2f
+        }
+        parts.forEachIndexed { i, part ->
+            val cut = boldLens[i].coerceAtMost(part.length)
+            val head = part.take(cut)
+            val tail = part.drop(cut)
+            canvas.drawText(head, x, baseline, boldPaint)
+            x += boldPaint.measureText(head)
+            canvas.drawText(tail, x, baseline, wordPaint)
+            x += wordPaint.measureText(tail)
+            if (i < parts.lastIndex) {
+                canvas.drawText(" ", x, baseline, wordPaint)
+                x += wordPaint.measureText(" ")
+            }
+        }
+        if (useOrp) drawTicks(canvas, anchorX, baseline)
+    }
+
+    private fun measureBionicPrefix(prefix: String): Float {
+        // Approximate prefix width using the same 40% bold split per word.
+        var w = 0f
+        val parts = prefix.split(' ')
+        parts.forEachIndexed { i, part ->
+            val letters = part.count { it.isLetterOrDigit() }.coerceAtLeast(1)
+            val cut = ceil(letters * 0.40).toInt().coerceAtLeast(1).coerceAtMost(part.length)
+            w += boldPaint.measureText(part.take(cut)) + wordPaint.measureText(part.drop(cut))
+            if (i < parts.lastIndex) w += wordPaint.measureText(" ")
+        }
+        return w
+    }
+
+    private fun drawFocal(
+        canvas: Canvas,
+        focal: String,
+        x: Float,
+        baseline: Float,
+        focalW: Float,
+        anchorX: Float
+    ) {
+        when (focalStyle) {
+            RsvpOptions.FOCAL_INVERT -> {
+                val top = baseline - fontPx * 0.92f
+                val bot = baseline + fontPx * 0.18f
+                canvas.drawRect(x - 2f, top, x + focalW + 2f, bot, fill)
+                canvas.drawText(focal, x, baseline, invertPaint)
+            }
+            RsvpOptions.FOCAL_UNDERLINE -> {
+                canvas.drawText(focal, x, baseline, boldPaint)
+                canvas.drawLine(x, baseline + 4f, x + focalW, baseline + 4f, tickPaint)
+            }
+            RsvpOptions.FOCAL_NONE -> canvas.drawText(focal, x, baseline, wordPaint)
+            else -> canvas.drawText(focal, x, baseline, boldPaint)
+        }
+    }
+
+    private fun drawTicks(canvas: Canvas, anchorX: Float, baseline: Float) {
+        if (focalStyle != RsvpOptions.FOCAL_BOLD_TICKS) return
+        val tickTop = baseline - fontPx * 1.05f
+        val tickBot = baseline + fontPx * 0.28f
+        val tickLen = max(10f, fontPx * 0.28f)
+        canvas.drawLine(anchorX, tickTop, anchorX, tickTop + tickLen, tickPaint)
+        canvas.drawLine(anchorX, tickBot, anchorX, tickBot + tickLen, tickPaint)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_UP) {
+            val x = event.x
+            val w = width.toFloat().coerceAtLeast(1f)
+            when {
+                x < w * 0.22f -> listener?.onLeftTap()
+                x > w * 0.78f -> listener?.onRightTap()
+                else -> listener?.onCenterTap()
+            }
+            return true
+        }
+        return true
+    }
+}
