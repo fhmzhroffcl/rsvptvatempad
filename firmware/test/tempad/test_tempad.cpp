@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "../../src/tempad/TemPadTva.h"
 #include "../../src/tempad/rsvp/Chunker.h"
 #include "../../src/tempad/rsvp/Orp.h"
 #include "../../src/tempad/rsvp/Timeline.h"
@@ -105,12 +106,59 @@ static void testStatsPersistenceFormat() {
   CHECK(w6 == 800);
 }
 
+static void testEarthCatalog() {
+  CHECK(tempad::kEarthCount == 52);
+  CHECK(std::strcmp(tempad::earthAt(0).designation, "EARTH-616") == 0);
+  CHECK(tempad::earthAt(0).sacred);
+  CHECK(std::strcmp(tempad::earthAt(3).designation, "EARTH-828") == 0);
+  CHECK(tempad::earthAt(3).catalogStatus == tempad::EarthStatus::Destroyed);
+  CHECK(std::strcmp(tempad::earthAt(51).designation, "EARTH-4290001") == 0);
+  CHECK(tempad::kGuideCount == 9);
+  CHECK(std::strncmp(tempad::guideAt(0).titleEn, "01", 2) == 0);
+  CHECK(tempad::incursionShouldPop(9999, false) == false);
+  CHECK(tempad::incursionShouldPop(10000, false) == true);
+  CHECK(tempad::incursionShouldPop(10000, true) == false);
+
+  tempad::TvaSim sim;
+  sim.begin(0);
+  CHECK(sim.screen == tempad::TvaScreen::Search);
+  sim.tick(2000);
+  CHECK(sim.screen == tempad::TvaScreen::Monitor);
+  CHECK(sim.pruneSelected() == false);
+  sim.select(27);
+  CHECK(std::strcmp(tempad::earthAt(27).id, "noor") == 0);
+  CHECK(sim.pruneSelected() == true);
+  CHECK(sim.statusOf(27) == tempad::EarthStatus::Pruned);
+  CHECK(sim.fieldPrunedCount() == 1);
+  sim.openTimeDoor();
+  CHECK(sim.screen == tempad::TvaScreen::Timeline);
+  CHECK(sim.filterCount() > 7);
+  sim.setFilter(tempad::EarthFilter::Comics);
+  CHECK(sim.filterCount() == 7);
+  CHECK(tempad::earthIsComics(sim.current()));
+  sim.setFilter(tempad::EarthFilter::Pruned);
+  CHECK(sim.filterCount() > 20);
+  sim.setFilter(tempad::EarthFilter::Mcu);
+  sim.select(27);
+  sim.stepEarth(1);
+  CHECK(sim.selected == 28);
+  sim.rotate(1);
+  CHECK(sim.globeStep >= 0 && sim.globeStep < tempad::kGlobeSteps);
+  int a = 0, b = 0;
+  sim.incursionPair(a, b);
+  CHECK(std::strcmp(tempad::earthAt(a).id, "e616") == 0);
+  CHECK(std::strcmp(tempad::earthAt(b).id, "e828") == 0);
+  sim.backToReality();
+  CHECK(sim.exitRequested);
+}
+
 int main() {
   testOrp();
   testTokenizer();
   testTimeline();
   testChunkerTiming();
   testStatsPersistenceFormat();
+  testEarthCatalog();
   if (gFails) {
     std::fprintf(stderr, "%d checks failed\n", gFails);
     return 1;

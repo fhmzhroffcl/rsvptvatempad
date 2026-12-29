@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string>
 
 #include "MappedInputManager.h"
 #include "fontIds.h"
@@ -269,25 +270,43 @@ void TemPadRsvpActivity::drawOrp(const tempad::rsvp::Chunk& chunk) {
   const int w = renderer.getScreenWidth();
   const int h = renderer.getScreenHeight();
   const int cy = h / 2 - 8;
-  const int font = UI_12_FONT_ID;
   if (chunk.display.empty()) {
-    renderer.drawCenteredText(font, cy, tempad::t("NO TEXT", "TIADA TEKS"));
+    renderer.drawCenteredText(UI_12_FONT_ID, cy, tempad::t("NO TEXT", "TIADA TEKS"));
     return;
   }
+  const int fonts[3] = {UI_12_FONT_ID, UI_10_FONT_ID, SMALL_FONT_ID};
+  int font = SMALL_FONT_ID;
+  const int margin = 12;
+  const int anchor = w * 42 / 100;
   const int focal = chunk.focalIndex;
   std::string left = chunk.display.substr(0, static_cast<size_t>(std::max(0, focal)));
   std::string mid = focal < static_cast<int>(chunk.display.size()) ? chunk.display.substr(static_cast<size_t>(focal), 1) : "";
   std::string right = focal + 1 < static_cast<int>(chunk.display.size()) ? chunk.display.substr(static_cast<size_t>(focal + 1)) : "";
+  for (int f : fonts) {
+    const int lw = renderer.getTextWidth(f, left.c_str());
+    const int mw = renderer.getTextWidth(f, mid.c_str(), EpdFontFamily::BOLD);
+    const int rw = renderer.getTextWidth(f, right.c_str());
+    const int x = anchor - lw - mw / 2;
+    if (x >= margin && x + lw + mw + rw <= w - margin) {
+      font = f;
+      break;
+    }
+  }
   const int lw = renderer.getTextWidth(font, left.c_str());
   const int mw = renderer.getTextWidth(font, mid.c_str(), EpdFontFamily::BOLD);
-  const int anchor = w * 42 / 100;
-  const int x = anchor - lw - mw / 2;
+  int x = anchor - lw - mw / 2;
+  if (x < margin) x = margin;
   renderer.drawText(font, x, cy, left.c_str(), true);
   renderer.drawText(font, x + lw, cy, mid.c_str(), true, EpdFontFamily::BOLD);
   renderer.drawText(font, x + lw + mw, cy, right.c_str(), true);
   const int tickX = x + lw + mw / 2;
   renderer.drawLine(tickX, cy - 10, tickX, cy - 2, true);
   renderer.drawLine(tickX, cy + 18, tickX, cy + 26, true);
+  // Phrase and bionic chunks that still overflow wrap onto a second line under the ticks.
+  if (chunk.display.find(' ') != std::string::npos &&
+      renderer.getTextWidth(font, chunk.display.c_str()) > w - margin * 2) {
+    renderer.drawCenteredText(SMALL_FONT_ID, cy + 40, chunk.display.c_str());
+  }
 }
 
 void TemPadRsvpActivity::drawTimeline() {

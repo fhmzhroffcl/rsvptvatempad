@@ -1032,6 +1032,11 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
                           (availableTitleSpace - titleWidth) / 2,
                       textY, title.c_str());
   }
+
+  // TemPad reader HUD: hairline above the status lane and the TVA mark.
+  renderer.drawLine(8, renderer.getScreenHeight() - 36, renderer.getScreenWidth() - 8, renderer.getScreenHeight() - 36,
+                    true);
+  renderer.drawText(SMALL_FONT_ID, 10, renderer.getScreenHeight() - 14, "TVA", true, EpdFontFamily::BOLD);
 }
 
 void BaseTheme::drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label) {

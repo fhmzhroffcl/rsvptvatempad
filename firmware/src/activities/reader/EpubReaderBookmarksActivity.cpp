@@ -144,6 +144,18 @@ bool EpubReaderBookmarksActivity::handleButtons() {
     return true;
   }
 
+  // Left is previous, Right is next. Long Confirm still opens rename and delete.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left) && listCount() > 0) {
+    nav.selected = (nav.selected + listCount() - 1) % listCount();
+    requestUpdate();
+    return true;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right) && listCount() > 0) {
+    nav.selected = (nav.selected + 1) % listCount();
+    requestUpdate();
+    return true;
+  }
+
   return false;
 }
 
@@ -306,6 +318,7 @@ void EpubReaderBookmarksActivity::render(RenderLock&&) {
   const int titleX =
       contentX + (contentWidth - renderer.getTextWidth(UI_12_FONT_ID, tr(STR_BOOKMARKS), EpdFontFamily::BOLD)) / 2;
   renderer.drawText(UI_12_FONT_ID, titleX, 15 + contentY, tr(STR_BOOKMARKS), true, EpdFontFamily::BOLD);
+  renderer.drawLine(8, 36, pageWidth - 8, 36, true);
 
   renderUi();
 

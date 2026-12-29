@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: TemPad unit tests
         run: |
-          g++ -std=c++17 -O2 -I firmware/src firmware/test/tempad/test_tempad.cpp -o /tmp/tempad_tests
+          g++ -std=c++17 -O2 -I firmware/src firmware/test/tempad/test_tempad.cpp firmware/src/tempad/TemPadTva.cpp firmware/src/tempad/TemPadL10n.cpp -o /tmp/tempad_tests
           /tmp/tempad_tests
       - name: CrossPoint host tests
         run: |
