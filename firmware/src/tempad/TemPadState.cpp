@@ -58,6 +58,7 @@ void loadState() {
     else if (std::strcmp(key, "best3") == 0) gState.sprintBest3 = parseInt(val, 0);
     else if (std::strcmp(key, "focus") == 0) gState.focusMin = parseInt(val, 25);
     else if (std::strcmp(key, "break") == 0) gState.breakMin = parseInt(val, 5);
+    else if (std::strcmp(key, "motion") == 0) gState.reducedMotion = parseInt(val, 0) != 0;
   }
   applyLanguage();
 }
@@ -66,10 +67,10 @@ void saveState() {
   Storage.ensureDirectoryExists("/tempad");
   char buf[512];
   std::snprintf(buf, sizeof(buf),
-                "lang=%s\nwpm=%d\nchunk=%d\npause=%d\nwarmup=%d\nbook=%s\nword=%d\nbest1=%d\nbest3=%d\nfocus=%d\nbreak=%d\n",
+                "lang=%s\nwpm=%d\nchunk=%d\npause=%d\nwarmup=%d\nbook=%s\nword=%d\nbest1=%d\nbest3=%d\nfocus=%d\nbreak=%d\nmotion=%d\n",
                 gState.language == Lang::Bm ? "bm" : "en", gState.wpm, gState.chunkMode, gState.pauseWeight,
                 gState.warmup ? 1 : 0, gState.lastBook.c_str(), gState.lastWord, gState.sprintBest1, gState.sprintBest3,
-                gState.focusMin, gState.breakMin);
+                gState.focusMin, gState.breakMin, gState.reducedMotion ? 1 : 0);
   Storage.writeFile(kPath, String(buf));
 }
 

@@ -9,7 +9,9 @@
 #include "RecentBooksStore.h"
 #include "fontIds.h"
 #include "tempad/TemPadBrand.h"
+#include "tempad/TemPadChrome.h"
 #include "tempad/TemPadState.h"
+#include "tempad/TemPadTva.h"
 #include "tempad/TemPadStats.h"
 #include "tempad/activities/TemPadApps.h"
 #include "tempad/activities/TemPadHomeActivity.h"
@@ -71,13 +73,65 @@ void capture(int w, int h, const std::string& out, const char* suffix, bool touc
 
   TemPadTvaActivity tva(renderer, input);
   tva.onEnter();
+  tva.preview(tempad::TvaScreen::Search, 4, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-search") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Monitor, 0, false);
   tva.render(RenderLock{});
   dump(renderer, out, (std::string("tva-sim") + suffix).c_str());
+  dump(renderer, out, (std::string("tva-monitor") + suffix).c_str());
 
-  TemPadGuideActivity guide(renderer, input);
-  guide.onEnter();
-  guide.render(RenderLock{});
+  tva.preview(tempad::TvaScreen::Monitor, 0, true);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-alert") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Lineup, 0, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-lineup") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Archive, 0, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-archive") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Incursion, 0, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-incursion") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Timeline, 0, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-timeline") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Identity, 0, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-identity") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Chrono, 0, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-chrono") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Download, 5, false);
+  tva.render(RenderLock{});
+  dump(renderer, out, (std::string("tva-download") + suffix).c_str());
+
+  tva.preview(tempad::TvaScreen::Guide, 0, false);
+  tva.render(RenderLock{});
   dump(renderer, out, (std::string("guidebook") + suffix).c_str());
+
+  const char* marks[] = {"SACRED TIMELINE  12%", "NEXUS PAGE  48%", "LOOM NOTE  81%"};
+  tempad::drawReaderListChrome(renderer, "BOOKMARKS", marks, 3, 1, "OK JUMP   RIGHT RENAME/DELETE");
+  dump(renderer, out, (std::string("bookmarks") + suffix).c_str());
+  const char* chaps[] = {"01  THE SACRED TIMELINE", "02  NEXUS EVENT", "03  TIME DOOR"};
+  tempad::drawReaderListChrome(renderer, "CHAPTERS", chaps, 3, 0, "LEFT PREV   RIGHT NEXT   OK JUMP");
+  dump(renderer, out, (std::string("chapters") + suffix).c_str());
+
+  renderer.clearScreen();
+  renderer.drawCenteredText(UI_12_FONT_ID, renderer.getScreenHeight() / 2, "THE SACRED TIMELINE HOLDS.");
+  tempad::drawReaderHudMark(renderer);
+  renderer.drawText(SMALL_FONT_ID, 48, renderer.getScreenHeight() - 28, "CHAPTER  12 / 40   30%", true);
+  renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - 78, renderer.getScreenHeight() - 14, "TVA", true);
+  renderer.displayBuffer();
+  dump(renderer, out, (std::string("reader-hud") + suffix).c_str());
 
   TemPadStatsActivity stats(renderer, input);
   stats.onEnter();

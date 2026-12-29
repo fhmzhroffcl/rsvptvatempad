@@ -45,7 +45,7 @@ const char* TemPadHomeActivity::label(int index) const {
 int TemPadHomeActivity::visibleTop() const {
   const int h = tempad::rowHeight(mappedInput);
   const int top = 54;
-  const int avail = renderer.getScreenHeight() - top - 30;
+  const int avail = renderer.getScreenHeight() - top - 40;
   const int vis = avail / h;
   int start = selected - vis / 2;
   if (start < 0) start = 0;
@@ -158,7 +158,7 @@ void TemPadHomeActivity::render(RenderLock&&) {
   const int h = tempad::rowHeight(mappedInput);
   const int start = visibleTop();
   const int top = 54;
-  const int maxY = renderer.getScreenHeight() - 30;
+  const int maxY = renderer.getScreenHeight() - 40;
   for (int i = start; i < kCount; ++i) {
     const int y = top + (i - start) * h;
     if (y + h > maxY) break;

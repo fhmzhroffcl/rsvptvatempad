@@ -36,13 +36,16 @@ class TemPadBookPickerActivity final : public TemPadListActivity {
 
 class TemPadTvaActivity final : public Activity {
   tempad::TvaSim sim;
-  int mode = 0;  // 0 monitor, 1 case file
+  unsigned long lastTickMs = 0;
+  bool alertLit = true;
 
  public:
   TemPadTvaActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("TemPadTva", renderer, mappedInput) {}
+  void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+  void preview(tempad::TvaScreen screen, int progress, bool alert);
 };
 
 class TemPadGuideActivity final : public Activity {

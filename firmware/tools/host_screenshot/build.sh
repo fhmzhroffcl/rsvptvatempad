@@ -24,6 +24,7 @@ g++ -std=c++20 -O2 -Wall \
   "$FW/src/tempad/TemPadState.cpp" \
   "$FW/src/tempad/TemPadStats.cpp" \
   "$FW/src/tempad/TemPadTva.cpp" \
+  "$FW/src/tempad/TemPadTvaView.cpp" \
   "$FW/src/tempad/TemPadBook.cpp" \
   "$FW/src/tempad/activities/TemPadHomeActivity.cpp" \
   "$FW/src/tempad/activities/TemPadRsvpActivity.cpp" \
