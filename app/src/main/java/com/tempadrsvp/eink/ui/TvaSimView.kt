@@ -67,7 +67,8 @@ class TvaSimView(private val context: Context) {
             }
             if (state.alertShowing) alertLit = !alertLit
             canvasView.invalidate()
-            handler.postDelayed(this, 700L)
+            if (!state.reducedMotion) state.rotate(1)
+            handler.postDelayed(this, if (state.reducedMotion) 700L else 160L)
         }
     }
 
@@ -112,13 +113,54 @@ class TvaSimView(private val context: Context) {
     }
 
     fun handleKey(up: Boolean) {
+        if (state.alertShowing) {
+            state.openIncursion()
+            changed()
+            return
+        }
         when (state.screen) {
             TvaScreen.GUIDE -> state.stepGuide(if (up) -1 else 1)
+            TvaScreen.INCURSION -> if (up) state.backFromCollision()
+            TvaScreen.DETAIL -> if (up) state.open(TvaScreen.ARCHIVE)
             TvaScreen.TIMELINE, TvaScreen.ARCHIVE, TvaScreen.LINEUP, TvaScreen.MONITOR, TvaScreen.IDENTITY, TvaScreen.CHRONO ->
                 state.stepEarth(if (up) -1 else 1)
-            TvaScreen.INCURSION -> state.open(TvaScreen.MONITOR)
             else -> {}
         }
+        changed()
+    }
+
+    fun handleConfirm() {
+        if (state.alertShowing) {
+            state.openIncursion()
+        } else if (state.screen == TvaScreen.ARCHIVE) {
+            state.openDetail()
+        } else if (state.screen == TvaScreen.INCURSION) {
+            state.backFromCollision()
+        }
+        changed()
+    }
+
+    fun handleBack(): Boolean {
+        if (state.screen == TvaScreen.INCURSION) {
+            state.backFromCollision()
+            changed()
+            return true
+        }
+        if (state.screen == TvaScreen.DETAIL) {
+            state.openArchive()
+            changed()
+            return true
+        }
+        if (state.alertShowing) {
+            state.dismissAlert()
+            changed()
+            return true
+        }
+        return false
+    }
+
+    fun cycleFilter() {
+        state.cycleFilter()
         changed()
     }
 
@@ -163,7 +205,9 @@ class TvaSimView(private val context: Context) {
                 TvaScreen.GUIDE -> drawGuide(canvas, fg, bg)
                 TvaScreen.IDENTITY -> drawIdentity(canvas, fg, bg)
                 TvaScreen.CHRONO -> drawChrono(canvas, fg, bg)
+                TvaScreen.DETAIL -> drawDetail(canvas, fg, bg)
             }
+            drawFilters(canvas, fg)
             if (state.alertShowing && state.screen != TvaScreen.INCURSION) drawAlert(canvas, fg, bg)
             drawBottom(canvas, fg, bg)
             drawFooter(canvas, fg)
@@ -283,53 +327,109 @@ class TvaSimView(private val context: Context) {
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             paint.textSize = 16f
             canvas.drawText(L10n.earthLineup(), 52f, 58f, paint)
-            val shown = state.earths.take(5)
-            val slot = (width - 64f) / shown.size
+            val window = lineupWindow()
+            val shown = window.second
+            val slot = (width - 64f) / shown.size.coerceAtLeast(1)
             shown.forEachIndexed { i, earth ->
                 val cx = 52f + slot * i + slot / 2f
-                val selected = state.earths.indexOf(earth) == state.selectedIndex
+                val selected = window.first + i == state.selectedIndex
                 drawGlobe(canvas, cx, 180f, 36f, state.globeStep + i, earth.globeSeed, fg, bg)
                 paint.textAlign = Paint.Align.CENTER
                 paint.textSize = 10f
                 paint.color = fg
-                if (selected) {
-                    canvas.drawRect(cx - slot / 2f + 4f, 230f, cx + slot / 2f - 4f, 268f, paint)
-                    paint.color = bg
-                }
-                canvas.drawText(earth.designation, cx, 246f, paint)
+                canvas.drawText(earth.designation.take(14), cx, 246f, paint)
                 canvas.drawText(state.statusLabel(state.statusOf(earth)), cx, 260f, paint)
+                if (selected) {
+                    canvas.drawLine(cx - 28f, 266f, cx + 28f, 266f, paint)
+                    canvas.drawText("[", cx - 36f, 246f, paint)
+                    canvas.drawText("]", cx + 36f, 246f, paint)
+                }
                 paint.color = fg
             }
             paint.textAlign = Paint.Align.LEFT
             val earth = state.selected()
             paint.textSize = 12f
             canvas.drawText(earth.name() + "  //  " + earth.nexus().take(48), 52f, 300f, paint)
+            paint.textSize = 11f
+            canvas.drawText(earth.canonLabel() + "  " + earth.characters().take(42), 52f, 320f, paint)
+        }
+
+        private fun lineupWindow(): Pair<Int, List<com.tempadrsvp.eink.tva.EarthRecord>> {
+            val list = state.earths
+            if (list.isEmpty()) return 0 to emptyList()
+            val start = (state.selectedIndex - 2).coerceIn(0, (list.size - 5).coerceAtLeast(0))
+            return start to list.drop(start).take(5)
         }
 
         private fun drawArchive(canvas: Canvas, fg: Int, bg: Int) {
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             paint.textSize = 16f
-            canvas.drawText(L10n.prunedEarths(), 52f, 58f, paint)
+            canvas.drawText(L10n.prunedEarths() + "  ${state.prunedCount()}", 52f, 58f, paint)
             val pruned = state.pruned()
             paint.typeface = Typeface.MONOSPACE
-            paint.textSize = 13f
+            paint.textSize = 12f
             if (pruned.isEmpty()) {
                 canvas.drawText(L10n.t("NO PRUNED EARTHS", "TIADA BUMI DIPANGKAS"), 52f, 90f, paint)
             } else {
-                pruned.forEachIndexed { i, earth ->
-                    canvas.drawText("${earth.designation}   ${earth.name()}", 52f, 88f + i * 22f, paint)
+                val start = state.selectedIndex.coerceIn(0, (pruned.size - 1).coerceAtLeast(0))
+                val pageStart = (start - 2).coerceAtLeast(0)
+                pruned.drop(pageStart).take(8).forEachIndexed { i, earth ->
+                    val selected = pageStart + i == state.selectedIndex
+                    val mark = if (selected) "> " else "  "
+                    canvas.drawText("$mark${earth.designation}  ${earth.name()}  ${state.statusLabel(state.statusOf(earth))}", 52f, 84f + i * 22f, paint)
+                    if (selected) canvas.drawLine(52f, 88f + i * 22f, 420f, 88f + i * 22f, paint)
+                }
+                paint.textSize = 11f
+                canvas.drawText(L10n.t("OK OPENS FILE", "OK BUKA FAIL"), 52f, 270f, paint)
+            }
+        }
+
+        private fun drawDetail(canvas: Canvas, fg: Int, bg: Int) {
+            val earth = state.selected()
+            paint.color = fg
+            paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            paint.textSize = 14f
+            canvas.drawText(earth.designation, 52f, 58f, paint)
+            paint.typeface = Typeface.MONOSPACE
+            paint.textSize = 12f
+            val lines = listOf(
+                earth.name(),
+                earth.canonLabel(),
+                state.statusLabel(state.statusOf(earth)),
+                earth.source(),
+                earth.characters(),
+                earth.nexus(),
+                earth.citeUrl
+            )
+            var y = 82f
+            lines.forEach { line ->
+                wrap(line, 62).take(3).forEach { part ->
+                    canvas.drawText(part, 52f, y, paint)
+                    y += 16f
                 }
             }
-            paint.textSize = 11f
-            canvas.drawText(L10n.t("CATALOG PRUNED", "DIPANGKAS DALAM KATALOG"), 52f, 250f, paint)
-            state.earths.filter { it.catalogStatus == com.tempadrsvp.eink.tva.EarthStatus.PRUNED }.forEachIndexed { i, earth ->
-                canvas.drawText("${earth.designation}  ${earth.name()}", 52f, 272f + i * 16f, paint)
+        }
+
+        private fun drawFilters(canvas: Canvas, fg: Int) {
+            if (state.screen == TvaScreen.SEARCH || state.screen == TvaScreen.DOWNLOAD || state.screen == TvaScreen.TIMELINE) return
+            paint.color = fg
+            paint.textSize = 10f
+            paint.typeface = Typeface.MONOSPACE
+            val labels = listOf("MCU", "COMICS", "PRUNED")
+            labels.forEachIndexed { i, label ->
+                val x = 430f + i * 70f
+                canvas.drawText(label, x, 70f, paint)
+                val active = (i == 0 && state.filter == com.tempadrsvp.eink.tva.EarthFilter.MCU) ||
+                    (i == 1 && state.filter == com.tempadrsvp.eink.tva.EarthFilter.COMICS) ||
+                    (i == 2 && state.filter == com.tempadrsvp.eink.tva.EarthFilter.PRUNED)
+                if (active) canvas.drawLine(x, 58f, x + paint.measureText(label), 58f, paint)
             }
         }
 
         private fun drawIncursion(canvas: Canvas, fg: Int, bg: Int) {
             val pair = state.incursionPair()
+            val shift = if (state.reducedMotion) 0f else state.collisionStep * 4f
             paint.color = fg
             canvas.drawRect(48f, 44f, width - 12f, 68f, paint)
             paint.color = bg
@@ -338,8 +438,8 @@ class TvaSimView(private val context: Context) {
             paint.textSize = 14f
             canvas.drawText(L10n.collisionWarning(), width / 2f, 62f, paint)
             paint.color = fg
-            drawGlobe(canvas, width * 0.32f, height * 0.46f, 70f, state.globeStep, pair.first.globeSeed, fg, bg)
-            drawGlobe(canvas, width * 0.68f, height * 0.46f, 70f, state.globeStep + 3, pair.second.globeSeed, fg, bg)
+            drawGlobe(canvas, width * 0.32f + shift, height * 0.46f, 70f, state.globeStep, pair.first.globeSeed, fg, bg)
+            drawGlobe(canvas, width * 0.68f - shift, height * 0.46f, 70f, state.globeStep + 3, pair.second.globeSeed, fg, bg)
             paint.strokeWidth = 1.5f
             for (i in -2..2) {
                 canvas.drawLine(width * 0.32f + 70f, height * 0.46f + i * 10f, width * 0.68f - 70f, height * 0.46f - i * 8f, paint)
@@ -347,6 +447,8 @@ class TvaSimView(private val context: Context) {
             paint.textSize = 14f
             canvas.drawText(pair.first.designation, width * 0.32f, height * 0.46f + 96f, paint)
             canvas.drawText(pair.second.designation, width * 0.68f, height * 0.46f + 96f, paint)
+            paint.textSize = 11f
+            canvas.drawText(L10n.t("LEFT / BACK RETURNS", "KIRI / BACK KEMBALI"), width / 2f, height * 0.46f + 118f, paint)
             paint.textAlign = Paint.Align.LEFT
         }
 
@@ -356,10 +458,11 @@ class TvaSimView(private val context: Context) {
             val scene = TimeDoorLayout.build(
                 width.toFloat(),
                 height.toFloat(),
-                statusOf = { id -> state.statusOf(state.earths.first { it.id == id }) },
+                statusOf = { id -> state.statusOf(com.tempadrsvp.eink.tva.EarthCatalog.byId(id)) },
                 date2012 = L10n.t("2012 ENDGAME", "2012 ENDGAME"),
                 date2022 = L10n.t("2022 MULTIVERSE", "2022 MULTIVERSE"),
-                date2026 = L10n.t("2026 DOOMSDAY", "2026 DOOMSDAY")
+                date2026 = L10n.t("2026 DOOMSDAY", "2026 DOOMSDAY"),
+                earthIds = state.earths.map { it.id }
             )
             timelineScene = scene
             return scene
@@ -372,7 +475,7 @@ class TvaSimView(private val context: Context) {
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             paint.textSize = 13f
             paint.textAlign = Paint.Align.LEFT
-            canvas.drawText(L10n.timeDoor() + "  //  " + L10n.sacredTimeline(), 52f, 54f, paint)
+            canvas.drawText(L10n.timeDoor() + "  //  " + state.filter.name, 52f, 54f, paint)
 
             scene.twigs.forEach { stroke(canvas, it, 1f, fg) }
             scene.branches.filter { it.earthId != selectedId }.forEach { branch ->
@@ -385,7 +488,9 @@ class TvaSimView(private val context: Context) {
             }
             scene.branches.forEach { branch ->
                 if (branch.pruned) drawBurn(canvas, branch.points.last(), fg)
-                drawBranchLabel(canvas, branch, branch.earthId == selectedId, fg, bg)
+                if (branch.earthId == selectedId) {
+                    drawBranchLabel(canvas, branch, true, fg, bg)
+                }
             }
             drawIncursionTips(canvas, scene, fg)
             paint.color = fg
@@ -459,15 +564,12 @@ class TvaSimView(private val context: Context) {
             val w = paint.measureText(text) + 4f
             val x = branch.label.x
             val y = branch.label.y
-            if (selected) {
-                paint.color = fg
-                val boxLeft = if (left) x - w else x - 2f
-                canvas.drawRect(boxLeft, y - 10f, boxLeft + w, y + 3f, paint)
-                paint.color = bg
-            } else {
-                paint.color = fg
-            }
+            paint.color = fg
             canvas.drawText(text, x, y, paint)
+            if (selected) {
+                val boxLeft = if (left) x - w else x - 2f
+                canvas.drawLine(boxLeft, y + 3f, boxLeft + w, y + 3f, paint)
+            }
             paint.textAlign = Paint.Align.LEFT
         }
 
@@ -507,11 +609,14 @@ class TvaSimView(private val context: Context) {
             canvas.drawText("${earth.designation}  ${earth.name()}  $status", 56f, top + 18f, paint)
             paint.typeface = Typeface.MONOSPACE
             paint.textSize = 11f
-            canvas.drawText(earth.nexus().take(78), 56f, top + 36f, paint)
+            wrap(earth.nexus(), 68).take(2).forEachIndexed { i, line ->
+                canvas.drawText(line, 56f, top + 34f + i * 14f, paint)
+            }
         }
 
         private fun drawGuide(canvas: Canvas, fg: Int, bg: Int) {
-            val entry = ObGuidebook.entries[state.guideIndex.coerceIn(0, ObGuidebook.entries.lastIndex)]
+            val entries = state.guideEntries()
+            val entry = entries[state.guideIndex.coerceIn(0, entries.lastIndex)]
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             paint.textSize = 14f
@@ -523,7 +628,7 @@ class TvaSimView(private val context: Context) {
                 canvas.drawText(line, 52f, 104f + i * 16f, paint)
             }
             paint.textSize = 11f
-            canvas.drawText("${state.guideIndex + 1} / ${ObGuidebook.entries.size}", 52f, height - 88f, paint)
+            canvas.drawText("${state.guideIndex + 1} / ${entries.size}", 52f, height - 88f, paint)
         }
 
         private fun drawIdentity(canvas: Canvas, fg: Int, bg: Int) {
@@ -705,7 +810,7 @@ class TvaSimView(private val context: Context) {
                 }
                 py += 3
             }
-            paint.style = Paint.Style.STROKE
+            paint.style = Paint.Style.FILL
         }
 
         private fun wrap(text: String, widthChars: Int): List<String> {
@@ -732,7 +837,9 @@ class TvaSimView(private val context: Context) {
             }
             if (event.action != MotionEvent.ACTION_UP) return true
             val dx = event.x - downX
-            if (kotlin.math.abs(dx) > 40f && state.screen != TvaScreen.GUIDE) {
+            val onAlert = state.alertShowing && event.y in height * 0.34f..(height * 0.38f + 54f) &&
+                event.x in width * 0.24f..width * 0.82f
+            if (!onAlert && kotlin.math.abs(dx) > 40f && state.screen != TvaScreen.GUIDE) {
                 state.stepEarth(if (dx < 0) 1 else -1)
                 changed()
                 return true
@@ -742,8 +849,18 @@ class TvaSimView(private val context: Context) {
         }
 
         private fun handleTap(x: Float, y: Float) {
-            if (state.alertShowing && y in height * 0.38f..(height * 0.38f + 46f) && x in width * 0.28f..width * 0.78f) {
+            if (state.alertShowing && y in height * 0.34f..(height * 0.38f + 54f) && x in width * 0.24f..width * 0.82f) {
                 state.openIncursion()
+                changed()
+                return
+            }
+            if (state.screen != TvaScreen.TIMELINE && y in 56f..78f && x > 420f) {
+                val slot = ((x - 430f) / 70f).toInt()
+                when (slot) {
+                    0 -> state.setFilter(com.tempadrsvp.eink.tva.EarthFilter.MCU)
+                    1 -> state.setFilter(com.tempadrsvp.eink.tva.EarthFilter.COMICS)
+                    2 -> state.setFilter(com.tempadrsvp.eink.tva.EarthFilter.PRUNED)
+                }
                 changed()
                 return
             }
@@ -818,13 +935,30 @@ class TvaSimView(private val context: Context) {
                 return
             }
             if (state.screen == TvaScreen.LINEUP) {
-                val shown = state.earths.take(5)
-                val slot = (width - 64f) / shown.size
+                val window = lineupWindow()
+                val shown = window.second
+                val slot = (width - 64f) / shown.size.coerceAtLeast(1)
                 val i = ((x - 52f) / slot).toInt()
                 if (i in shown.indices) {
-                    state.select(state.earths.indexOf(shown[i]))
+                    state.select(window.first + i)
                     changed()
                 }
+            }
+            if (state.screen == TvaScreen.ARCHIVE && y in 70f..260f) {
+                val pruned = state.pruned()
+                val start = state.selectedIndex.coerceIn(0, (pruned.size - 1).coerceAtLeast(0))
+                val pageStart = (start - 2).coerceAtLeast(0)
+                val row = ((y - 70f) / 22f).toInt()
+                val index = pageStart + row
+                if (index in pruned.indices) {
+                    state.select(index)
+                    state.openDetail()
+                    changed()
+                }
+            }
+            if (state.screen == TvaScreen.INCURSION && y > height - 90f) {
+                state.backFromCollision()
+                changed()
             }
         }
     }

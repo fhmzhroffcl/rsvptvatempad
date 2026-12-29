@@ -101,7 +101,7 @@ Offline RSVP reader for the **XTEINK S4** e-ink terminal, styled as a TVA TemPad
 - Framed book-loading overlay with calibrating, extracting, and indexing steps.
 - First-run onboarding, plus **RUN ONBOARDING / ULANG PANDUAN MULA** in Settings.
 - Static TVA splash, then a 1-bit stepped boot sequence on onboarding. The reader itself stays animation-free.
-- Settings **ABOUT / PERIHAL**: TemPad RSVP v5.2.1, hardware line, repository, and credits.
+- Settings **ABOUT / PERIHAL**: TemPad RSVP v5.2.2, hardware line, repository, and credits.
 
 ### Tech stack
 

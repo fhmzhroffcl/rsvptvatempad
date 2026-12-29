@@ -132,8 +132,17 @@ class SettingsPanel(private val context: Context) {
         cycle(L10n.font(), RsvpOptions.fontLabel(s.fontFamily)) {
             host.applySettings(s.copy(fontFamily = RsvpOptions.cycle(s.fontFamily, 3)))
         }
-        cycle(L10n.fontSize(), RsvpOptions.FONT_SIZE_LABELS[s.fontStep.coerceIn(0, 5)]) {
-            host.applySettings(s.copy(fontStep = (s.fontStep + 1) % 6))
+        cycle(L10n.fontSize() + "  -", RsvpOptions.FONT_SIZE_LABELS[s.fontStep.coerceIn(0, 5)]) {
+            host.applySettings(s.copy(fontStep = (s.fontStep - 1).coerceAtLeast(0)))
+        }
+        cycle(L10n.fontSize() + "  +", RsvpOptions.FONT_SIZE_LABELS[s.fontStep.coerceIn(0, 5)]) {
+            host.applySettings(s.copy(fontStep = (s.fontStep + 1).coerceAtMost(5)))
+        }
+        cycle(L10n.t("REDUCED MOTION", "GERAKAN DIKURANGKAN"), if (s.reducedMotion) L10n.on() else L10n.off()) {
+            host.applySettings(s.copy(reducedMotion = !s.reducedMotion))
+        }
+        cycle(L10n.t("KEY DEBUG", "NYAHTANDA KEKUNCI"), if (s.keyDebug) L10n.on() else L10n.off()) {
+            host.applySettings(s.copy(keyDebug = !s.keyDebug))
         }
         cycle(L10n.autoClear(), if (s.autoClearEvery == 0) L10n.off() else "${s.autoClearEvery}W") {
             host.applySettings(s.copy(autoClearEvery = RsvpOptions.cycleValue(s.autoClearEvery, RsvpOptions.AUTO_CLEAR)))

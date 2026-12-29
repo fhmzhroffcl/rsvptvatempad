@@ -31,9 +31,18 @@ class TvaSimTest {
         assertTrue(e838.sourceNote.contains("Multiverse of Madness"))
         assertEquals("EARTH-828", EarthCatalog.byId("e828").designation)
         assertTrue(EarthCatalog.byId("e828").sourceEn.contains("First Steps"))
-        assertEquals(EarthStatus.SACRED, EarthCatalog.byId("e616").catalogStatus)
-        assertEquals(EarthStatus.PRUNED, EarthCatalog.byId("e838").catalogStatus)
-        assertEquals(EarthStatus.INCURSION, EarthCatalog.byId("e828").catalogStatus)
+        assertEquals(EarthStatus.DESTROYED, EarthCatalog.byId("e616").catalogStatus)
+        assertEquals(EarthStatus.DESTROYED, EarthCatalog.byId("e838").catalogStatus)
+        assertEquals(EarthStatus.DESTROYED, EarthCatalog.byId("e828").catalogStatus)
+        assertTrue(EarthCatalog.earths.size in 40..60)
+        assertTrue(EarthCatalog.earths.any { it.canon == EarthCanon.COMICS })
+        assertTrue(EarthCatalog.earths.any { it.designation.startsWith("UNNUMBERED") })
+        assertTrue(EarthCatalog.matching(EarthFilter.PRUNED).isNotEmpty())
+        EarthCatalog.earths.forEach { earth ->
+            assertTrue(earth.citeUrl.startsWith("https://"))
+            assertTrue(earth.charactersEn.isNotBlank())
+            assertTrue(earth.canonLabel().startsWith("SOURCE:"))
+        }
         assertTrue(EarthCatalog.byId("e-trn414").sourceNote.contains("Temporary") || EarthCatalog.byId("e-trn414").sourceNote.contains("temporary"))
     }
 
@@ -41,12 +50,13 @@ class TvaSimTest {
     fun pruneRemovesActiveEarthAndLeavesSacredLines() {
         L10n.set(L10n.EN)
         val sim = TvaSimState()
-        sim.select(EarthCatalog.indexOf("e96283"))
+        sim.setFilter(EarthFilter.MCU)
+        val active = EarthCatalog.earths.first { it.canon == EarthCanon.MCU && !it.sacred && !it.lost() }
+        sim.selectId(active.id)
         assertTrue(sim.pruneSelected())
-        assertTrue(sim.isPruned("e96283"))
-        assertEquals(sim.earths.size - 1, sim.activeCount())
+        assertTrue(sim.isPruned(active.id))
 
-        sim.select(0)
+        sim.selectId("e616")
         assertFalse(sim.pruneSelected())
         assertFalse(sim.isPruned("e616"))
     }
@@ -75,16 +85,17 @@ class TvaSimTest {
         val sacred = TimeDoorLayout.branch(scene, "e616")!!
         assertTrue(sacred.reachesTop)
         assertTrue(sacred.points.first().y > sacred.points.last().y)
-        assertTrue(TimeDoorLayout.branch(scene, "e96283")!!.reachesTop)
-        assertTrue(TimeDoorLayout.branch(scene, "e82111")!!.reachesTop)
+        assertFalse(TimeDoorLayout.branch(scene, "e96283")!!.reachesTop)
+        assertFalse(TimeDoorLayout.branch(scene, "e82111")!!.reachesTop)
         assertFalse(TimeDoorLayout.branch(scene, "e838")!!.reachesTop)
         assertFalse(TimeDoorLayout.branch(scene, "e10005")!!.reachesTop)
         assertTrue(TimeDoorLayout.branch(scene, "e828")!!.incursionTip)
         assertTrue(scene.trunkTip.x < scene.incursionTip.x)
         assertTrue(scene.dates.any { it.first.contains("2012") })
         assertTrue(scene.dates.any { it.first.contains("2026") })
-        assertTrue(scene.twigs.size >= 8)
-        val hit = TimeDoorLayout.hit(scene, scene.incursionTip.x, scene.incursionTip.y, radius = 24f)
+        assertTrue(scene.twigs.size >= 4)
+        val tip = TimeDoorLayout.branch(scene, "e828")!!.points.last()
+        val hit = TimeDoorLayout.hit(scene, tip.x, tip.y, radius = 24f)
         assertEquals("e828", hit)
     }
 
@@ -107,11 +118,15 @@ class TvaSimTest {
     @Test
     fun archiveListsPrunedEarthsAndBackToRealityExits() {
         val sim = TvaSimState()
-        sim.select(EarthCatalog.indexOf("e688"))
+        val active = EarthCatalog.earths.first { !it.sacred && !it.lost() }
+        sim.selectId(active.id)
         assertTrue(sim.pruneSelected())
         sim.openArchive()
         assertEquals(TvaScreen.ARCHIVE, sim.screen)
-        assertEquals(listOf("e688"), sim.pruned().map { it.id })
+        assertTrue(sim.pruned().any { it.id == active.id })
+        assertTrue(sim.prunedCount() > 1)
+        sim.openDetail()
+        assertEquals(TvaScreen.DETAIL, sim.screen)
         sim.backToReality()
         assertTrue(sim.exitRequested)
     }
@@ -141,7 +156,10 @@ class TvaSimTest {
         assertEquals(TvaScreen.INCURSION, sim.screen)
         assertFalse(sim.alertShowing)
         val pair = sim.incursionPair()
-        assertTrue(pair.first.id != pair.second.id)
+        assertEquals("e616", pair.first.id)
+        assertEquals("e828", pair.second.id)
+        sim.backFromCollision()
+        assertEquals(TvaScreen.MONITOR, sim.screen)
     }
 
     @Test

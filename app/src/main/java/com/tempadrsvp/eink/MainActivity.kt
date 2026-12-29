@@ -215,7 +215,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         when (screen) {
             Screen.BOOKMARKS -> closeBookmarks()
             Screen.CHAPTERS -> closeChapters()
-            Screen.READER, Screen.BROWSE, Screen.TVA, Screen.IMPORT -> showHome()
+            Screen.TVA -> if (!tvaSim.handleBack()) showHome()
+            Screen.READER, Screen.BROWSE, Screen.IMPORT -> showHome()
             Screen.ONBOARD, Screen.SPLASH -> { }
             Screen.HOME -> super.onBackPressed()
         }
@@ -630,6 +631,12 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         closeSettings(refresh = false)
         screen = Screen.TVA
         hideAllScreens()
+        tvaSim.state.reducedMotion = settings.reducedMotion
+        tvaSim.state.restorePrunes(settings.prunedEarthIds.split(',').filter { it.isNotBlank() })
+        tvaSim.state.pruneListener = { ids ->
+            settings = settings.copy(prunedEarthIds = ids.joinToString(","))
+            persistSettings()
+        }
         tvaSim.show(Palette.of(settings.darkMode))
         eink.apply(root, EinkController.Mode.FULL)
     }
@@ -693,7 +700,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
 
     private fun maybePromptStorage() {
         if (StorageAccess.hasPermission(this)) return
-        if (settings.storagePromptShown) return
+        if (settings.storagePromptShown && library.size > 1) return
         settings = settings.copy(storagePromptShown = true)
         persistSettings()
         showStoragePrompt()
@@ -768,7 +775,10 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             handler.post {
                 library = all
                 shelf.items = items
-                homeHeader.bind(folder.absolutePath, scanned.size)
+                homeHeader.bind(folder.absolutePath, all.size)
+                if (scanned.isEmpty() && !StorageAccess.hasPermission(this@MainActivity)) {
+                    maybePromptStorage()
+                }
                 refreshHomeChrome()
                 refreshPager()
                 loadingOverlay.visibility = View.GONE
@@ -1386,26 +1396,20 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     override fun onRightTap() = jumpBySetting(1)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_PAGE_UP -> {
-                return handleVolumeKey(up = true, event = event)
-            }
-            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
-                return handleVolumeKey(up = false, event = event)
-            }
-            KeyEvent.KEYCODE_BOOKMARK, KeyEvent.KEYCODE_MENU -> {
-                if (screen == Screen.READER) {
-                    openBookmarks()
-                    return true
-                }
-            }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE -> {
+        if (settings.keyDebug && com.tempadrsvp.eink.input.KeyMap.side(keyCode) == com.tempadrsvp.eink.input.KeyMap.Side.NONE) {
+            android.widget.Toast.makeText(this, "KEY $keyCode", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        when (com.tempadrsvp.eink.input.KeyMap.side(keyCode)) {
+            com.tempadrsvp.eink.input.KeyMap.Side.LEFT -> return handleVolumeKey(up = true, event = event)
+            com.tempadrsvp.eink.input.KeyMap.Side.RIGHT -> return handleVolumeKey(up = false, event = event)
+            com.tempadrsvp.eink.input.KeyMap.Side.CONFIRM -> {
                 if (screen == Screen.READER) togglePlay()
                 if (screen == Screen.BOOKMARKS) bookmarksView.confirm()
                 if (screen == Screen.CHAPTERS) chaptersView.confirm()
+                if (screen == Screen.TVA) tvaSim.handleConfirm()
                 return true
             }
-            KeyEvent.KEYCODE_BACK -> {
+            com.tempadrsvp.eink.input.KeyMap.Side.BACK -> {
                 if (settingsOpen) {
                     closeSettings()
                     return true
@@ -1419,9 +1423,18 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
                     closeChapters()
                     return true
                 }
+                if (screen == Screen.TVA && tvaSim.handleBack()) return true
                 if (screen != Screen.HOME) {
                     showHome()
                     return true
+                }
+            }
+            com.tempadrsvp.eink.input.KeyMap.Side.NONE -> {
+                if (keyCode == KeyEvent.KEYCODE_BOOKMARK || keyCode == KeyEvent.KEYCODE_MENU) {
+                    if (screen == Screen.READER) {
+                        openBookmarks()
+                        return true
+                    }
                 }
             }
         }
@@ -1499,8 +1512,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        val up = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_PAGE_UP
-        val down = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_PAGE_DOWN
+        val up = com.tempadrsvp.eink.input.KeyMap.isPrevious(keyCode)
+        val down = com.tempadrsvp.eink.input.KeyMap.isNext(keyCode)
         if ((up || down) && screen == Screen.READER && !settingsOpen && !readerKeyLong) {
             handleReaderKey(up)
             return true
@@ -1510,12 +1523,12 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     }
 
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent?): Boolean {
-        if (screen == Screen.READER && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_PAGE_DOWN)) {
+        if (screen == Screen.READER && com.tempadrsvp.eink.input.KeyMap.isNext(keyCode)) {
             readerKeyLong = true
             openBookmarks()
             return true
         }
-        if (screen == Screen.READER && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_PAGE_UP)) {
+        if (screen == Screen.READER && com.tempadrsvp.eink.input.KeyMap.isPrevious(keyCode)) {
             readerKeyLong = true
             openChapters()
             return true
@@ -1586,6 +1599,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             fontStep = next.fontStep.coerceIn(0, 5)
         )
         eink.enabled = settings.rockchipFastEpd
+        tvaSim.state.reducedMotion = settings.reducedMotion
         L10n.set(settings.language)
         persistSettings()
         applyPalette()

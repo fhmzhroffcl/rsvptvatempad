@@ -42,7 +42,10 @@ data class AppSettings(
     val volKeyMode: Int = RsvpOptions.KEYS_SENTENCE,
     val jumpSize: Int = RsvpOptions.JUMP_SENTENCE,
     val language: String = "en",
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val keyDebug: Boolean = false,
+    val prunedEarthIds: String = ""
 )
 
 /**
@@ -74,7 +77,10 @@ class ReadingStore(private val kv: KeyValueStore) {
         volKeyMode = kv.getInt(KEY_VOL, RsvpOptions.KEYS_SENTENCE).coerceIn(0, 2),
         jumpSize = kv.getInt(KEY_JUMP, RsvpOptions.JUMP_SENTENCE).coerceIn(0, 2),
         language = kv.getString(KEY_LANG, "en").let { if (it == "bm") "bm" else "en" },
-        onboardingCompleted = kv.getBoolean(KEY_ONBOARDING, false)
+        onboardingCompleted = kv.getBoolean(KEY_ONBOARDING, false),
+        reducedMotion = kv.getBoolean(KEY_REDUCED_MOTION, false),
+        keyDebug = kv.getBoolean(KEY_KEY_DEBUG, false),
+        prunedEarthIds = kv.getString(KEY_PRUNED_EARTHS, "") ?: ""
     )
 
     fun saveSettings(settings: AppSettings) {
@@ -103,6 +109,9 @@ class ReadingStore(private val kv: KeyValueStore) {
         kv.putInt(KEY_JUMP, settings.jumpSize.coerceIn(0, 2))
         kv.putString(KEY_LANG, if (settings.language == "bm") "bm" else "en")
         kv.putBoolean(KEY_ONBOARDING, settings.onboardingCompleted)
+        kv.putBoolean(KEY_REDUCED_MOTION, settings.reducedMotion)
+        kv.putBoolean(KEY_KEY_DEBUG, settings.keyDebug)
+        kv.putString(KEY_PRUNED_EARTHS, settings.prunedEarthIds)
     }
 
     fun saveProgress(progress: ReadingProgress) {
@@ -322,6 +331,9 @@ class ReadingStore(private val kv: KeyValueStore) {
         const val KEY_JUMP = "jumpSize"
         const val KEY_LANG = "language"
         const val KEY_ONBOARDING = "onboarding_completed"
+        const val KEY_REDUCED_MOTION = "reducedMotion"
+        const val KEY_KEY_DEBUG = "keyDebug"
+        const val KEY_PRUNED_EARTHS = "prunedEarthIds"
         const val MAX_RECENTS = 12
         val AUTO_CLEAR_OPTIONS = RsvpOptions.AUTO_CLEAR
 
