@@ -14,6 +14,7 @@ import com.tempadrsvp.eink.i18n.L10n
 import com.tempadrsvp.eink.tva.EarthRecord
 import com.tempadrsvp.eink.tva.IncursionClock
 import com.tempadrsvp.eink.tva.ObGuidebook
+import com.tempadrsvp.eink.tva.TimeDoorLayout
 import com.tempadrsvp.eink.tva.TvaScreen
 import com.tempadrsvp.eink.tva.TvaSimState
 import java.text.SimpleDateFormat
@@ -349,41 +350,164 @@ class TvaSimView(private val context: Context) {
             paint.textAlign = Paint.Align.LEFT
         }
 
+        private var timelineScene: TimeDoorLayout.Scene? = null
+
+        private fun timelineScene(): TimeDoorLayout.Scene {
+            val scene = TimeDoorLayout.build(
+                width.toFloat(),
+                height.toFloat(),
+                statusOf = { id -> state.statusOf(state.earths.first { it.id == id }) },
+                date2012 = L10n.t("2012 ENDGAME", "2012 ENDGAME"),
+                date2022 = L10n.t("2022 MULTIVERSE", "2022 MULTIVERSE"),
+                date2026 = L10n.t("2026 DOOMSDAY", "2026 DOOMSDAY")
+            )
+            timelineScene = scene
+            return scene
+        }
+
         private fun drawTimeline(canvas: Canvas, fg: Int, bg: Int) {
+            val scene = timelineScene()
+            val selectedId = state.selected().id
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 15f
-            canvas.drawText(L10n.timeDoor() + "  //  " + L10n.sacredTimeline(), 52f, 56f, paint)
-            val trunkX = width * 0.42f
-            paint.strokeWidth = 3f
-            canvas.drawLine(trunkX, height - 86f, trunkX, 70f, paint)
-            paint.strokeWidth = 1.5f
-            val rows = state.earths
-            rows.forEachIndexed { i, earth ->
-                val y = height - 100f - i * ((height - 190f) / rows.size.coerceAtLeast(1))
-                val pruned = state.statusOf(earth) == com.tempadrsvp.eink.tva.EarthStatus.PRUNED
-                val side = if (i % 2 == 0) 1 else -1
-                if (pruned) {
-                    paint.strokeWidth = 1f
-                    var x = trunkX
-                    val end = trunkX + side * 46f
-                    while (if (side > 0) x < end else x > end) {
-                        canvas.drawLine(x, y, x + side * 6f, y, paint)
-                        x += side * 10f
-                    }
-                } else {
-                    canvas.drawLine(trunkX, y, trunkX + side * 70f, y - 10f, paint)
-                }
-                paint.textSize = 10f
-                paint.textAlign = if (side > 0) Paint.Align.LEFT else Paint.Align.RIGHT
-                val labelX = trunkX + side * 76f
-                canvas.drawText(earth.designation, labelX, y, paint)
-            }
+            paint.textSize = 13f
             paint.textAlign = Paint.Align.LEFT
+            canvas.drawText(L10n.timeDoor() + "  //  " + L10n.sacredTimeline(), 52f, 54f, paint)
+
+            scene.twigs.forEach { stroke(canvas, it, 1f, fg) }
+            scene.branches.filter { it.earthId != selectedId }.forEach { branch ->
+                stroke(canvas, branch.points, branch.thickness, fg)
+                dither(canvas, branch.points, branch.thickness, fg)
+            }
+            scene.branches.firstOrNull { it.earthId == selectedId }?.let { branch ->
+                stroke(canvas, branch.points, branch.thickness + 2.4f, fg)
+                dither(canvas, branch.points, branch.thickness + 2f, fg)
+            }
+            scene.branches.forEach { branch ->
+                if (branch.pruned) drawBurn(canvas, branch.points.last(), fg)
+                drawBranchLabel(canvas, branch, branch.earthId == selectedId, fg, bg)
+            }
+            drawIncursionTips(canvas, scene, fg)
+            paint.color = fg
+            paint.textAlign = Paint.Align.LEFT
+            paint.textSize = 10f
+            paint.typeface = Typeface.MONOSPACE
+            val trunkX = scene.trunk[scene.trunk.size / 2].x
+            scene.dates.forEach { (label, at) ->
+                canvas.drawText(label, at.x, at.y, paint)
+                if (at.x < trunkX) {
+                    canvas.drawLine(at.x + paint.measureText(label) + 6f, at.y - 3f, trunkX - 10f, at.y - 3f, paint)
+                }
+            }
+            drawTimelineDetails(canvas, fg, bg)
+        }
+
+        private fun stroke(canvas: Canvas, points: List<TimeDoorLayout.Pt>, widthPx: Float, fg: Int) {
+            paint.color = fg
+            paint.strokeWidth = widthPx
+            paint.style = Paint.Style.STROKE
+            for (i in 0 until points.lastIndex) {
+                val a = points[i]
+                val b = points[i + 1]
+                canvas.drawLine(a.x, a.y, b.x, b.y, paint)
+            }
+            paint.style = Paint.Style.FILL
+        }
+
+        private fun dither(canvas: Canvas, points: List<TimeDoorLayout.Pt>, widthPx: Float, fg: Int) {
+            if (widthPx < 2f) return
+            paint.color = fg
+            paint.strokeWidth = 1f
+            points.forEachIndexed { i, pt ->
+                if (i % 2 != 0) return@forEachIndexed
+                val reach = (widthPx / 2f).toInt().coerceAtLeast(1)
+                for (d in -reach..reach step 2) {
+                    if (((pt.x.toInt() + pt.y.toInt() + d) and 1) == 0) {
+                        canvas.drawPoint(pt.x + d, pt.y, paint)
+                        canvas.drawPoint(pt.x, pt.y + d, paint)
+                    }
+                }
+            }
+        }
+
+        private fun drawBurn(canvas: Canvas, tip: TimeDoorLayout.Pt, fg: Int) {
+            paint.color = fg
+            paint.strokeWidth = 1.5f
+            canvas.drawLine(tip.x - 5f, tip.y - 5f, tip.x + 5f, tip.y + 5f, paint)
+            canvas.drawLine(tip.x - 5f, tip.y + 5f, tip.x + 5f, tip.y - 5f, paint)
+            paint.strokeWidth = 1f
+            for (i in 0..5) {
+                val dx = ((i * 3) % 7) - 3
+                val dy = ((i * 5) % 7) - 2
+                if ((i and 1) == 0) canvas.drawPoint(tip.x + dx * 2f, tip.y + dy * 2f, paint)
+            }
+        }
+
+        private fun drawBranchLabel(
+            canvas: Canvas,
+            branch: TimeDoorLayout.Branch,
+            selected: Boolean,
+            fg: Int,
+            bg: Int
+        ) {
+            val earth = state.earths.first { it.id == branch.earthId }
+            val text = earth.designation.removePrefix("EARTH-")
+            paint.textSize = if (selected) 11f else 9f
+            paint.typeface = Typeface.create(Typeface.MONOSPACE, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            val left = branch.earthId in setOf("e96283", "e120703", "e688", "e121698", "e82111", "e21818", "e89521", "e199999")
+            paint.textAlign = if (left) Paint.Align.RIGHT else Paint.Align.LEFT
+            val w = paint.measureText(text) + 4f
+            val x = branch.label.x
+            val y = branch.label.y
+            if (selected) {
+                paint.color = fg
+                val boxLeft = if (left) x - w else x - 2f
+                canvas.drawRect(boxLeft, y - 10f, boxLeft + w, y + 3f, paint)
+                paint.color = bg
+            } else {
+                paint.color = fg
+            }
+            canvas.drawText(text, x, y, paint)
+            paint.textAlign = Paint.Align.LEFT
+        }
+
+        private fun drawIncursionTips(canvas: Canvas, scene: TimeDoorLayout.Scene, fg: Int) {
+            val pair = scene.branches.filter { it.earthId == "e616" || it.earthId == "e828" }
+            if (pair.any { it.pruned && it.earthId == "e828" }) return
+            paint.color = fg
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            listOf(scene.trunkTip, scene.incursionTip).forEach { tip ->
+                canvas.drawCircle(tip.x, tip.y, 8f, paint)
+                canvas.drawLine(tip.x, tip.y - 22f, tip.x, tip.y + 16f, paint)
+            }
+            val a = scene.trunkTip
+            val b = scene.incursionTip
+            for (i in -1..1) {
+                canvas.drawLine(a.x + 8f, a.y + i * 4f, b.x - 8f, b.y - i * 4f, paint)
+            }
+            paint.style = Paint.Style.FILL
+        }
+
+        private fun drawTimelineDetails(canvas: Canvas, fg: Int, bg: Int) {
+            val earth = state.selected()
+            val top = height - 108f
+            val bottom = height - 54f
+            paint.color = bg
+            canvas.drawRect(48f, top, width - 12f, bottom, paint)
+            paint.color = fg
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            canvas.drawRect(48f, top, width - 12f, bottom, paint)
+            paint.style = Paint.Style.FILL
+            paint.textAlign = Paint.Align.LEFT
+            paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            paint.textSize = 12f
+            val status = state.statusLabel(state.statusOf(earth))
+            canvas.drawText("${earth.designation}  ${earth.name()}  $status", 56f, top + 18f, paint)
+            paint.typeface = Typeface.MONOSPACE
             paint.textSize = 11f
-            canvas.drawText("2012  ENDGAME WINDOW", 52f, height - 100f, paint)
-            canvas.drawText("2022  MULTIVERSE", 52f, height - 180f, paint)
-            canvas.drawText("2026  DOOMSDAY", 52f, 90f, paint)
+            canvas.drawText(earth.nexus().take(78), 56f, top + 36f, paint)
         }
 
         private fun drawGuide(canvas: Canvas, fg: Int, bg: Int) {
@@ -682,6 +806,15 @@ class TvaSimView(private val context: Context) {
                     }
                 }
                 changed()
+                return
+            }
+            if (state.screen == TvaScreen.TIMELINE && y < height - 110f) {
+                val scene = timelineScene ?: timelineScene()
+                val id = TimeDoorLayout.hit(scene, x, y)
+                if (id != null) {
+                    state.select(state.earths.indexOfFirst { it.id == id })
+                    changed()
+                }
                 return
             }
             if (state.screen == TvaScreen.LINEUP) {

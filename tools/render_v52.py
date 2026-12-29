@@ -236,35 +236,116 @@ def render_incursion() -> None:
     save(img, "tempad-tva-incursion-800x480.png")
 
 
-def render_timeline() -> None:
+def _densify(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    out = [points[0]]
+    for i in range(len(points) - 1):
+        ax, ay = points[i]
+        bx, by = points[i + 1]
+        cx = (ax + bx) / 2 + (6 if i % 2 == 0 else -5)
+        cy = (ay + by) / 2
+        for step in range(1, 8):
+            t = step / 7
+            u = 1 - t
+            out.append((u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by))
+    return out
+
+
+def _stroke(d: ImageDraw.ImageDraw, points: list[tuple[float, float]], fg, width: int) -> None:
+    d.line(points, fill=fg, width=width)
+    if width >= 2:
+        for i, (x, y) in enumerate(points):
+            if i % 2:
+                continue
+            reach = max(1, width // 2)
+            for delta in range(-reach, reach + 1, 2):
+                if (int(x) + int(y) + delta) & 1 == 0:
+                    d.point((x + delta, y), fill=fg)
+                    d.point((x, y + delta), fill=fg)
+
+
+def _cut(points: list[tuple[float, float]], fraction: float = 0.62) -> list[tuple[float, float]]:
+    count = max(3, min(len(points), int(len(points) * fraction)))
+    return points[:count]
+
+
+TIMELINE_BRANCHES = [
+    ("199999", 2, [(376, 368), (370, 290), (384, 210), (372, 130), (376, 64)], False, 0.28, "rm"),
+    ("96283", 3, [(392, 340), (320, 318), (250, 270), (210, 190), (188, 110), (176, 64)], False, 0.55, "rm"),
+    ("120703", 2, [(250, 270), (190, 240), (140, 170), (118, 100), (108, 64)], False, 0.42, "rm"),
+    ("688", 2, [(390, 308), (330, 286), (286, 220), (262, 140), (248, 64)], False, 0.62, "rm"),
+    ("121698", 2, [(286, 220), (230, 190), (200, 120), (188, 64)], False, 0.48, "rm"),
+    ("82111", 2, [(394, 268), (348, 240), (322, 170), (308, 110), (300, 64)], False, 0.58, "rm"),
+    ("21818", 2, [(322, 170), (290, 140), (274, 100), (266, 64)], False, 0.40, "rm"),
+    ("89521", 2, [(348, 240), (310, 200), (292, 130), (284, 64)], False, 0.50, "rm"),
+    ("TRN414", 2, [(396, 196), (480, 170), (548, 120), (590, 80), (640, 64)], False, 0.72, "lm"),
+    ("838", 2, [(392, 328), (470, 312), (560, 296), (640, 284)], True, 0.92, "lm"),
+    ("10005", 2, [(394, 292), (490, 274), (590, 256), (680, 242)], True, 0.92, "lm"),
+    ("1127", 2, [(396, 248), (510, 228), (620, 210), (710, 196)], True, 0.92, "lm"),
+    ("1438", 2, [(394, 210), (520, 188), (630, 168), (730, 150)], True, 0.92, "lm"),
+    ("828", 3, [(392, 168), (456, 142), (500, 112), (468, 92), (430, 84)], False, 0.55, "lm"),
+    ("616", 5, [(392, 368), (386, 300), (398, 220), (388, 150), (392, 64)], False, 0.38, "lm"),
+]
+
+TIMELINE_TWIGS = [
+    [(392, 356), (330, 346), (280, 336), (240, 328)],
+    [(210, 190), (168, 176), (132, 168)],
+    [(262, 140), (228, 122), (204, 104)],
+    [(308, 110), (336, 96), (354, 80)],
+    [(392, 340), (456, 332), (510, 340)],
+    [(528, 288), (584, 300), (636, 292)],
+    [(572, 208), (630, 220), (684, 210)],
+    [(580, 168), (650, 180), (710, 168)],
+    [(548, 120), (620, 108), (690, 92)],
+    [(460, 308), (520, 324), (576, 316)],
+    [(176, 110), (140, 96), (104, 84)],
+    [(610, 88), (670, 78), (730, 68)],
+    [(108, 100), (80, 112), (62, 130)],
+    [(248, 140), (220, 156), (188, 168)],
+]
+
+
+def render_timeline(selected: str | None = None, name: str = "tempad-tva-timeline-800x480.png") -> None:
     img, d, fg, bg = base("TEMPAD")
-    d.text((52, 50), "TIME DOOR  //  SACRED TIMELINE", fill=fg, font=font(15, True))
-    trunk = 340
-    d.line((trunk, H - 86, trunk, 70), fill=fg, width=3)
-    labels = [
-        ("EARTH-616", False),
-        ("EARTH-838", True),
-        ("EARTH-828", False),
-        ("EARTH-10005", True),
-        ("EARTH-1127", True),
-        ("EARTH-96283", False),
-    ]
-    for i, (label, pruned) in enumerate(labels):
-        y = H - 110 - i * 42
-        side = 1 if i % 2 == 0 else -1
+    d.text((52, 48), "TIME DOOR  //  SACRED TIMELINE", fill=fg, font=font(13, True))
+    for twig in TIMELINE_TWIGS:
+        _stroke(d, _densify(twig), fg, 1)
+    for label, width, controls, pruned, frac, anchor in TIMELINE_BRANCHES:
+        points = _densify(controls)
         if pruned:
-            x = trunk
-            end = trunk + side * 46
-            while (x < end) if side > 0 else (x > end):
-                d.line((x, y, x + side * 6, y), fill=fg)
-                x += side * 10
+            points = _cut(points)
+        thick = width + (2 if selected == label else 0)
+        _stroke(d, points, fg, thick)
+        if pruned:
+            x, y = points[-1]
+            d.line((x - 5, y - 5, x + 5, y + 5), fill=fg, width=2)
+            d.line((x - 5, y + 5, x + 5, y - 5), fill=fg, width=2)
+        at_pt = points[min(len(points) - 1, int((len(points) - 1) * (0.72 if pruned else frac)))]
+        dx = -22 if label == "199999" else (-10 if anchor == "rm" else 10)
+        at = (at_pt[0] + dx, at_pt[1] + (-10 if pruned else 0))
+        text_font = font(11 if selected == label else 9, selected == label)
+        if selected == label:
+            tw = d.textlength(label, font=text_font)
+            left = at[0] - tw if anchor == "rm" else at[0] - 2
+            d.rectangle((left, at[1] - 10, left + tw + 4, at[1] + 3), fill=fg)
+            d.text(at, label, fill=bg, font=text_font, anchor=anchor)
         else:
-            d.line((trunk, y, trunk + side * 70, y - 10), fill=fg)
-        anchor = "lm" if side > 0 else "rm"
-        d.text((trunk + side * 76, y - 4), label, fill=fg, font=font(10), anchor=anchor)
-    d.text((52, H - 110), "2012  ENDGAME WINDOW", fill=fg, font=font(11))
-    d.text((52, 84), "2026  DOOMSDAY", fill=fg, font=font(11))
-    save(img, "tempad-tva-timeline-800x480.png")
+            d.text(at, label, fill=fg, font=text_font, anchor=anchor)
+    for cx, cy in ((392, 80), (430, 84)):
+        d.ellipse((cx - 8, cy - 8, cx + 8, cy + 8), outline=fg, width=2)
+        d.line((cx, cy - 22, cx, cy + 16), fill=fg)
+    for i in (-1, 0, 1):
+        d.line((400, 80 + i * 4, 422, 84 - i * 4), fill=fg)
+    d.text((52, 360), "2012 ENDGAME", fill=fg, font=font(10))
+    d.text((52, 230), "2022 MULTIVERSE", fill=fg, font=font(10))
+    d.text((520, 58), "2026 DOOMSDAY", fill=fg, font=font(10))
+    d.rectangle((48, 372, W - 12, 426), outline=fg, width=2)
+    if selected == "828":
+        d.text((56, 390), "EARTH-828  FIRST STEPS EARTH  INCURSION", fill=fg, font=font(12, True))
+        d.text((56, 408), "One of the last two universes. Doomsday collision with Earth-616.", fill=fg, font=font(11))
+    else:
+        d.text((56, 390), "EARTH-616  SACRED TIMELINE  SACRED", fill=fg, font=font(12, True))
+        d.text((56, 408), "Main MCU reality. Doomsday ends as Earth-616 and Earth-828 collide.", fill=fg, font=font(11))
+    save(img, name)
 
 
 def render_archive() -> None:
@@ -390,6 +471,7 @@ if __name__ == "__main__":
     render_chrono()
     render_incursion()
     render_timeline()
+    render_timeline(selected="828", name="tempad-tva-timeline-selected-800x480.png")
     render_archive()
     render_guide()
     render_bookmarks()

@@ -60,6 +60,51 @@ class TvaSimTest {
     }
 
     @Test
+    fun timeDoorBranchesEveryCanonEarth() {
+        val scene = TimeDoorLayout.build(
+            width = 800f,
+            height = 480f,
+            statusOf = { id -> EarthCatalog.byId(id).catalogStatus },
+            date2012 = "2012 ENDGAME",
+            date2022 = "2022 MULTIVERSE",
+            date2026 = "2026 DOOMSDAY"
+        )
+        val ids = scene.branches.map { it.earthId }
+        assertEquals(EarthCatalog.earths.map { it.id }.toSet(), ids.toSet())
+        assertEquals(ids.size, ids.toSet().size)
+        val sacred = TimeDoorLayout.branch(scene, "e616")!!
+        assertTrue(sacred.reachesTop)
+        assertTrue(sacred.points.first().y > sacred.points.last().y)
+        assertTrue(TimeDoorLayout.branch(scene, "e96283")!!.reachesTop)
+        assertTrue(TimeDoorLayout.branch(scene, "e82111")!!.reachesTop)
+        assertFalse(TimeDoorLayout.branch(scene, "e838")!!.reachesTop)
+        assertFalse(TimeDoorLayout.branch(scene, "e10005")!!.reachesTop)
+        assertTrue(TimeDoorLayout.branch(scene, "e828")!!.incursionTip)
+        assertTrue(scene.trunkTip.x < scene.incursionTip.x)
+        assertTrue(scene.dates.any { it.first.contains("2012") })
+        assertTrue(scene.dates.any { it.first.contains("2026") })
+        assertTrue(scene.twigs.size >= 8)
+        val hit = TimeDoorLayout.hit(scene, scene.incursionTip.x, scene.incursionTip.y, radius = 24f)
+        assertEquals("e828", hit)
+    }
+
+    @Test
+    fun prunedEarthBecomesACutBranch() {
+        val scene = TimeDoorLayout.build(
+            width = 800f,
+            height = 480f,
+            statusOf = { id -> if (id == "e96283") EarthStatus.PRUNED else EarthCatalog.byId(id).catalogStatus },
+            date2012 = "2012",
+            date2022 = "2022",
+            date2026 = "2026"
+        )
+        val raimi = TimeDoorLayout.branch(scene, "e96283")!!
+        assertTrue(raimi.pruned)
+        assertFalse(raimi.reachesTop)
+        assertTrue(TimeDoorLayout.branch(scene, "e616")!!.reachesTop)
+    }
+
+    @Test
     fun archiveListsPrunedEarthsAndBackToRealityExits() {
         val sim = TvaSimState()
         sim.select(EarthCatalog.indexOf("e688"))
