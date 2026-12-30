@@ -81,7 +81,7 @@ class CoverPipelineTest {
             BookIdentity("Brave New World Revisited", "Aldous Huxley", "") to 15185160,
             BookIdentity("Finnegans Wake", "James Joyce", "") to 15406966,
             BookIdentity("The War of the Worlds", "H. G. Wells", "") to 14265131,
-            BookIdentity("The Time Machine", "H. G. Wells", "") to 9009316,
+            BookIdentity("The Time Machine", "H. G. Wells", "") to 15377955,
             BookIdentity("The Fall of the House of Usher", "Edgar Allan Poe", "") to 11695570,
             BookIdentity("Utopia", "Thomas More", "") to 13182727,
             BookIdentity("The Beginning of Infinity", "David Deutsch", "") to 10870600
@@ -94,6 +94,13 @@ class CoverPipelineTest {
         }
         assertTrue(CoverLookup.keepOriginalTitle("Dark Reign - Fantastic Four 01"))
         assertTrue(!CoverLookup.titleMatches("the little prince", "the prince"))
+        assertTrue(CoverLookup.prefersEnglish("The Time Machine"))
+        assertTrue(!CoverLookup.prefersEnglish("Die Zeitmaschine"))
+        val pinned = CoverLookup(EnglishMockHttp()).candidates(BookIdentity("The Time Machine", "H. G. Wells", "")).first()
+        assertTrue(pinned.url.contains("/b/id/15377955-"))
+        val generic = CoverLookup(EnglishMockHttp()).candidates(BookIdentity("The Invisible Man", "H. G. Wells", "")).first()
+        assertTrue(generic.url.contains("/b/id/15377955-"))
+        assertTrue(generic.title.contains("Invisible Man"))
         val (fw, fh) = CoverProcessor.fitInside(200, 100, 80, 80)
         assertEquals(80, fw)
         assertEquals(40, fh)
@@ -160,6 +167,32 @@ class CoverPipelineTest {
         cache.generate(book, CoverStyle.DITHER, CoverStamp.NEW, wifi = false)
         assertNotNull(cache.loadCached(book, CoverStyle.DITHER))
         assertTrue(cache.metaFile(book).exists())
+        val shelf = cache.generate(book, CoverStyle.FS, CoverStamp.NEW, wifi = false, frameW = 107, frameH = 150)
+        assertEquals(107, shelf.width)
+        assertEquals(150, shelf.height)
+        var inkRows = 0
+        for (y in 1 until shelf.height - 1) {
+            var ink = false
+            for (x in 1 until shelf.width - 1) {
+                if (shelf.getPixel(x, y) != android.graphics.Color.WHITE) {
+                    ink = true
+                    break
+                }
+            }
+            if (ink) inkRows++
+        }
+        assertTrue("shelf art should fill most of the thumbnail height, inkRows=$inkRows", inkRows > 120)
+    }
+
+    private class EnglishMockHttp : CoverHttp {
+        override fun get(url: String): ByteArray? {
+            if (!url.contains("openlibrary.org/search.json")) return null
+            return if (url.contains("language=eng")) {
+                """{"docs":[{"title":"The Invisible Man","author_name":["H. G. Wells"],"cover_i":15377955,"language":["eng"]}]}"""
+            } else {
+                """{"docs":[{"title":"Der Unsichtbare","author_name":["H. G. Wells"],"cover_i":13816522,"language":["ger"]}]}"""
+            }.trimIndent().toByteArray()
+        }
     }
 
     private class MockHttp : CoverHttp {

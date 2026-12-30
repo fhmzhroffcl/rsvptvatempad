@@ -1,327 +1,220 @@
 ![RSVP TemPad](docs/brand/social-preview.png)
 
-# TemPad RSVP
+# TemPad RSVP 5.2.5
 
-TVA TemPad reading software for Xteink e-ink hardware: an Android app for the S4, and TemPad OS firmware for the X3, X4, X4 Classic, and X4 Pro.
-
-[![XTEINK S4](https://img.shields.io/badge/XTEINK%20S4-Android%20APK-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![Xteink X3](https://img.shields.io/badge/Xteink%20X3-TemPad%20OS-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![Xteink X4](https://img.shields.io/badge/Xteink%20X4-TemPad%20OS-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![X4 Classic](https://img.shields.io/badge/X4%20Classic-TemPad%20OS-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![X4 Pro](https://img.shields.io/badge/X4%20Pro-TemPad%20OS-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![ESP32-C3](https://img.shields.io/badge/ESP32--C3-X3%20%2F%20X4-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![ESP32-S3](https://img.shields.io/badge/ESP32--S3-X4%20Classic%20%2F%20Pro-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![CrossPoint 2.1.0](https://img.shields.io/badge/CrossPoint-2.1.0-black)](https://github.com/crosspoint-reader/crosspoint-reader)
-[![KOReader sync](https://img.shields.io/badge/KOReader-progress%20sync-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![Buttons and touch](https://img.shields.io/badge/input-buttons%20%2B%20touch-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![EN/BM](https://img.shields.io/badge/language-EN%2FBM-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
+TVA TemPad reading software for Xteink e-ink hardware. The Android app runs on the S4. TemPad OS firmware runs on the X3, X4, X4 Classic, and X4 Pro.
 
 Built by [wartaai.com](https://wartaai.com). Source: [github.com/fhmzhroffcl/rsvptvatempad](https://github.com/fhmzhroffcl/rsvptvatempad).
 
-The ESP32 firmware is based on [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader) 2.1.0 (MIT). The combined firmware image is GPLv3 because it includes wolfSSL. See `firmware/LICENSE` and `firmware/licenses/`.
+## Download
+
+[Latest release](https://github.com/fhmzhroffcl/rsvptvatempad/releases/latest) · [v5.2.5](https://github.com/fhmzhroffcl/rsvptvatempad/releases/tag/v5.2.5)
+
+| File | Device |
+| --- | --- |
+| [tempad-rsvp-s4-5.2.5.apk](https://github.com/fhmzhroffcl/rsvptvatempad/releases/download/v5.2.5/tempad-rsvp-s4-5.2.5.apk) | XTEINK S4 |
+| [tempad-x3-firmware.bin](https://github.com/fhmzhroffcl/rsvptvatempad/releases/download/v5.2.5/tempad-x3-firmware.bin) | Xteink X3 |
+| [tempad-x4-firmware.bin](https://github.com/fhmzhroffcl/rsvptvatempad/releases/download/v5.2.5/tempad-x4-firmware.bin) | Xteink X4 |
+| [tempad-x4classic-firmware.bin](https://github.com/fhmzhroffcl/rsvptvatempad/releases/download/v5.2.5/tempad-x4classic-firmware.bin) | X4 Classic |
+| [tempad-x4pro-firmware.bin](https://github.com/fhmzhroffcl/rsvptvatempad/releases/download/v5.2.5/tempad-x4pro-firmware.bin) | X4 Pro |
+| [SHA256SUMS](https://github.com/fhmzhroffcl/rsvptvatempad/releases/download/v5.2.5/SHA256SUMS) | Checksums |
+
+The S4 APK is signed with the same debug key as 5.2.3 and 5.2.4, so `adb install -r` replaces those builds. The X3 and X4 firmware files are the shared ESP32-C3 image, published under both names. X4 Classic and X4 Pro are separate ESP32-S3 images.
 
 ## Devices
 
-| Device | Software | Input |
-| --- | --- | --- |
-| XTEINK S4 | Android APK | Touch |
-| Xteink X3 | TemPad OS | Buttons |
-| Xteink X4 | TemPad OS | Buttons |
-| X4 Classic | TemPad OS | Buttons |
-| X4 Pro | TemPad OS | Buttons + touch |
+| Device | Software | Chip | Panel | Input |
+| --- | --- | --- | --- | --- |
+| XTEINK S4 | Android 5.2.5, versionCode 12 | RK3326 | 800×480 landscape | Touch |
+| Xteink X3 | TemPad OS | ESP32-C3 | 528×792 portrait | Buttons |
+| Xteink X4 | TemPad OS | ESP32-C3 | 480×800 portrait | Buttons |
+| X4 Classic | TemPad OS | ESP32-S3 | 800×480 | Buttons |
+| X4 Pro | TemPad OS | ESP32-S3 | 800×480 | Buttons and touch |
 
-S4 is landscape 800×480 on RK3326. X3 is ESP32-C3, 528×792 portrait. X4 is ESP32-C3, 480×800 portrait. X4 Classic and X4 Pro are ESP32-S3. X3 and X4 share one C3 image and detect the panel at boot.
+X3 and X4 share one C3 image. The panel is detected at boot. X4 Classic uses the same display stack as X4 Pro and has no touchscreen. The S4 app has no native `.so` libraries. Package `com.tempadrsvp.eink`, `minSdk 26`, `targetSdk 30`.
 
 ---
 
-## Android (XTEINK S4)
+## Android app (XTEINK S4)
 
-Offline RSVP reader for the **XTEINK S4** e-ink terminal, styled as a TVA TemPad.
+The archive is the home screen. Books come from `/storage/emulated/0/Books`, or from **IMPORT**.
 
-[![Android 11 Go 32-bit](https://img.shields.io/badge/Android%2011%20Go-32--bit-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![XTEINK S4 800x480](https://img.shields.io/badge/XTEINK%20S4-800%C3%97480-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Android-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
-[![Zero .so](https://img.shields.io/badge/native%20libs-zero%20.so-black)](https://github.com/fhmzhroffcl/rsvptvatempad)
+![Archive](docs/screenshots/s4-archive.png)
 
-- Package: `com.tempadrsvp.eink`
-- Target: 32-bit Android 11 Go (API 30), `minSdk 26`, landscape 800×480
-- Hardware: XTEINK S4 · Rockchip RK3326 · 219 PPI e-ink
-- No native `.so` libraries
+![RSVP reader](docs/screenshots/s4-reader.png)
 
-### Screenshots
+![Bookmarks](docs/screenshots/s4-bookmarks.png)
 
-![Archive home](docs/screenshots/tempad-home-800x480.png)
+![Chapters](docs/screenshots/s4-chapters.png)
 
-![RSVP reader](docs/screenshots/tempad-reader-800x480.png)
+![TVA monitor](docs/screenshots/s4-tva-monitor.png)
 
-![TVA TemPad simulation](docs/screenshots/tempad-tva-sim-800x480.png)
+![Time Door](docs/screenshots/s4-tva-timedoor.png)
 
-![TVA search](docs/screenshots/tempad-tva-search-800x480.png)
+![Case file](docs/screenshots/s4-tva-casefile.png)
 
-![TVA monitor](docs/screenshots/tempad-tva-monitor-800x480.png)
+![Incursion](docs/screenshots/s4-tva-incursion.png)
 
-![Incursion alert](docs/screenshots/tempad-tva-alert-800x480.png)
+![Chronomonitor](docs/screenshots/s4-tva-redline.png)
 
-![Incursion collision](docs/screenshots/tempad-tva-incursion-800x480.png)
+![O.B. guidebook](docs/screenshots/s4-tva-guidebook.png)
 
-![Earth lineup](docs/screenshots/tempad-tva-lineup-800x480.png)
+### RSVP
 
-![Time Door timeline](docs/screenshots/tempad-tva-timeline-800x480.png)
+- Modes: **ORP**, **CENTER**, **BIONIC**, and **CONTEXT**.
+- Chunks: 1W, 2W, 3W, 4W, or phrase.
+- WPM 100–900, default 260. Steps are 10, 20, 25, or 50.
+- Focal styles: bold with ticks, invert, underline, or none. Anchor 30, 36, 42, or 50 percent.
+- Pause weight Off / Mild / Normal / Heavy. Optional warm-up ramp. Rewind on resume: off, 3 words, 5 words, or sentence.
+- Fonts: mono, sans, or serif. Sizes XS through XXL.
+- Drag the Sacred Timeline to scrub. Playback pauses while dragging. Finished pages are pruned from the bar.
+- Left and right taps jump by the Settings jump size: sentence, a word count, or paragraph. Center tap plays or pauses.
+- Volume and page keys follow Settings: sentence jump, WPM, or play/pause. Left-side keys are previous. Right-side keys are next.
 
-![Time Door, selected branch](docs/screenshots/tempad-tva-timeline-selected-800x480.png)
+### Bookmarks and chapters
 
-![Pruned Earth archive](docs/screenshots/tempad-tva-archive-800x480.png)
+- **BOOKMARKS** saves the current word, chapter, percent, snippet, and time. The old single bookmark is migrated into the list.
+- Open the list from the bookmark button, a long-press on that button, a long-press on the next key, or a long-press on an archive row. Jump, rename, or delete.
+- **CHAP** opens contents from the EPUB TOC or nav, the PDF outline, or TXT headings. Spine, page range, and percent are fallbacks. Previous and next chapter are on that screen. A long-press on the previous key opens it from the reader.
 
-![O.B. guidebook](docs/screenshots/tempad-tva-guidebook-800x480.png)
+### Library and covers
 
-![Bookmarks](docs/screenshots/tempad-bookmarks-800x480.png)
+- EPUB, PDF, and TXT. Paste text from **IMPORT**.
+- Each shelf row shows cover art that fills the thumbnail height, plus the title and author. The row already shows the title, so the shelf thumbnail does not repeat it inside a padded frame.
+- The cover generator looks up Open Library, then Google Books. English-looking titles prefer English-language editions, then fall back if no usable cover is found. **The Time Machine** uses an English edition.
+- Processing styles: original grayscale, TVA halftone, TVA dither, and TVA FS. FS is the default.
+- Long-press a book for **FIND ANOTHER COVER**, **USE EMBEDDED**, or **KEEP ORIGINAL COVER**. Titles containing “Dark Reign” keep the embedded cover.
+- Settings **REGENERATE COVERS** clears the cache. **EXPORT COVERS** writes the current shelf covers to `Books/.tempad-covers`.
 
-![Bookmarks, empty](docs/screenshots/tempad-bookmarks-empty-800x480.png)
+### TVA TemPad
 
-![Bookmarks, Bahasa Melayu](docs/screenshots/tempad-bookmarks-bm-800x480.png)
+- 52 sourced realities. The catalog and citations are in [docs/earths.md](docs/earths.md). Filters: MCU, COMICS, and PRUNED.
+- Monitor programs: Earth monitor, Confirm Identity, Chronomonitor, Earth lineup, and the O.B. guidebook.
+- A wireframe globe, coordinates, and variance energy sit beside the selected Earth. Swipe to step Earths.
+- **TIME DOOR** draws the branching Sacred Timeline. Tap a branch, then tap again to travel. A long-press on a branch prunes it.
+- Archive rows open a case file with a readable event summary. **OPEN IN RSVP** reads that file. **READ ALL** reads the filtered set.
+- Incursion frequency is **OFF**, **CALM**, **NORMAL**, or **CHAOS**. Calm is the default. Calm waits 90–120 seconds, Normal 60–100, Chaos 45–70. Confirm opens the Earth-616 / Earth-828 collision. Left or Back returns.
+- Chronomonitor climbs toward a redline. Reduced motion slows that climb.
+- **BACK TO REALITY** leaves the simulator. Language toggles live between English and Bahasa Melayu. Bahasa Melayu uses PVM, Garis Masa Suci, and Pangkas.
+- Home bar: **TVA**, **ARCHIVE**, **IMPORT**, **RESUME**, **SET**. **PREV** and **NEXT** page the shelf.
 
-![Chapters](docs/screenshots/tempad-chapters-800x480.png)
+### Install
 
-![Splash, settled on the Direction A lockup](docs/screenshots/tempad-splash-800x480.png)
+```bash
+adb install -r tempad-rsvp-s4-5.2.5.apk
+```
 
-![Book loading, Direction A](docs/screenshots/tempad-loading-800x480.png)
+On first launch, grant storage so the app can scan `/storage/emulated/0/Books`.
 
-### Features
-
-- **Archive / Arkib** is the default screen after splash. Book covers load from `/storage/emulated/0/Books`.
-- Five-button terminal bar: **TVA / PVM**, **ARCHIVE / ARKIB**, **IMPORT / MUAT**, **RESUME / SAMBUNG**, **SET / TETAPAN**.
-- Dedicated **PREV / NEXT** pagination (`SEBELUM` / `SETERUS`) with `PAGE n / n`.
-- Instant **EN / BM** toggle on the header, Settings, and onboarding. Bahasa Melayu uses PVM, Garis Masa Suci, Pangkas, and the rest of the terminal copy.
-- Horizontal e-ink RSVP with ORP, Center, Bionic, and Context modes, phrase chunking, WPM 100–900, and a scrubbable Sacred Timeline that prunes finished pages.
-- Library list shows a large cover, title, and author on each row. New books fetch a published cover (Open Library, then Google Books), then a 1-bit TVA case-file frame. Settings can change the dither style. Long-press a book for **FIND ANOTHER COVER**, **USE EMBEDDED**, or **KEEP ORIGINAL COVER**. Titles matching Dark Reign keep the original cover.
-- Reader and Home controls use the official RSVP TemPad vector icons, tinted black or white, on the hairline command strips.
-- Splash and book loading step through the three 1-bit logo directions (branching thread, time loop, word stream) at 400ms, then the splash settles on the Direction A lockup.
-- **TVA TemPad Simulation**: named Earths with a swipeable 1-bit globe, MCU / COMICS / PRUNED filters, a live Chronomonitor, an event-driven incursion badge, a branching Time Door, readable Archive case files, and the O.B. guidebook. **BACK TO REALITY** leaves TVA mode. The Time Door opens as a stepped portal, grows branches, and can travel or prune a selected Earth.
-- **Bookmarks**: Mark and the old single bookmark were the same control, so they are one **BOOKMARKS / PENANDA** feature. Tap the bookmark button to save the current word, chapter, percent, snippet, and time. Long-press that button, or long-press volume/page down, to open the list. Jump, rename, and delete. Long-press a book in the Archive for the same list. An older single bookmark is migrated into the list.
-- **Chapters**: tap **CHAP** for contents from the EPUB TOC/nav, PDF outline, or TXT headings, with spine, page-range, and percent fallbacks. The reader HUD shows the current chapter. Previous and next chapter are on the contents screen.
-- Framed book-loading overlay with calibrating, extracting, and indexing steps.
-- First-run onboarding, plus **RUN ONBOARDING / ULANG PANDUAN MULA** in Settings.
-- Static TVA splash, then a 1-bit stepped boot sequence on onboarding. The reader itself stays animation-free.
-- Settings **ABOUT / PERIHAL**: TemPad RSVP v5.2.4, hardware line, repository, and credits. Incursion frequency is Off / Calm / Normal / Chaos, default Calm.
-
-### Tech stack
-
-- Kotlin, Android Views, Canvas drawing
-- KOReader-compatible Books folder and Rockchip e-ink refresh hooks
-- PDFBox-Android and `PdfRenderer` for PDF text and covers
-- Jsoup EPUB spine extraction
-- Spritz-style ORP focal alignment
-- SharedPreferences for reading position, settings, language, and per-book bookmark lists
-- Earth source notes: `docs/earths.md`
-
-### Build
+### Build the APK
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-
-### Sideload
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Unit tests:
 
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest
 ```
 
-On first launch, grant storage access so the terminal can scan `/storage/emulated/0/Books`. Copy EPUB, PDF, or TXT files into that folder, or use **IMPORT** to browse device folders or paste text.
-
-### Controls
-
-- Home: tap a row to open. Long-press a row for bookmarks, chapters, and cover options. **RESUME** returns to the last book. Edge taps and **PREV / NEXT** page the shelf.
-- Reader: play / pause, slower / faster, back one word, chapter, bookmark, mode badge, ghost clear, and settings.
-- Tap the center viewport to play or pause. Left / right taps jump by the Settings jump size.
-- Drag the Sacred Timeline to scrub. Playback pauses while dragging and the position saves on release.
-- Volume and page keys follow the mapping in Settings.
+The release APK is that debug build, signed with the Android debug key whose certificate SHA-256 is `19ab4dcfb035b2a586b66e7d8931295168d7941b8d893fa55a59933f9e72c2ef`.
 
 ---
 
-## TemPad OS ESP32 firmware (X3 / X4 / X4 Classic / X4 Pro)
+## TemPad OS firmware
 
-CrossPoint-based TemPad OS for non-Android Xteink readers. It keeps CrossPoint’s reader, library, Wi-Fi / Calibre / OPDS transfer, KOReader progress sync, BLE page turner, and OTA path, then adds the TVA TemPad shell and apps.
+CrossPoint Reader 2.1.0 with a TVA TemPad shell. It keeps the CrossPoint library, page reader, Wi-Fi transfer, OPDS, Calibre, BLE page turner, and OTA path.
 
-Verified builds:
+![TemPad OS home, X4](docs/screenshots/firmware/home-x4-480x800.png)
 
-- **X3 / X4** (`default`, `x3`, `x4`): `firmware.bin` 5,477,776 bytes on `x3` and `x4` (5,477,840 on `default`). RAM 20.9% (68,576 / 327,680). Flash 83.4%.
-- **X4 Classic** (`x4c`): `firmware.bin` 5,355,312 bytes. RAM 34.7% (113,652 / 327,680). Flash 81.6%.
-- **X4 Pro** (`x4pro`): `firmware.bin` 5,377,888 bytes. RAM 34.7% (113,804 / 327,680). Flash 82.0%.
+![TemPad OS home, X3](docs/screenshots/firmware/home-x3-528x792.png)
 
-### Firmware screenshots
+![TemPad OS home, X4 Pro](docs/screenshots/firmware/home-x4pro-touch-480x800.png)
 
-These frames are host framebuffer dumps of the firmware draw code, using the built-in e-ink fonts. X4 and X4 Pro frames are 480×800. X3 frames are 528×792.
+![RSVP](docs/screenshots/firmware/rsvp-x4-480x800.png)
 
-Boot splash, Direction A, then B, then C:
+![TVA monitor](docs/screenshots/firmware/tva-monitor-x4-480x800.png)
 
-![Boot Direction A, branching thread](docs/screenshots/firmware/boot-a-x4-480x800.png)
+![Time Door](docs/screenshots/firmware/tva-timeline-x4-480x800.png)
 
-![Boot Direction B, time loop](docs/screenshots/firmware/boot-b-x4-480x800.png)
+![Pruned archive](docs/screenshots/firmware/tva-archive-x4-480x800.png)
 
-![Boot Direction C, word stream](docs/screenshots/firmware/boot-c-x4-480x800.png)
+![Settings](docs/screenshots/firmware/settings-x4-480x800.png)
 
-![Boot splash stepping through Directions A, B, and C](docs/screenshots/firmware/boot-abc-x4-480x800.gif)
-
-TemPad OS home on X4, with KOReader progress sync in the menu:
-
-![TemPad OS home on X4](docs/screenshots/firmware/home-x4-480x800.png)
-
-Same home menu on X3:
-
-![TemPad OS home on X3](docs/screenshots/firmware/home-x3-528x792.png)
-
-X4 Pro touch home, with tap hints:
-
-![TemPad OS home on X4 Pro](docs/screenshots/firmware/home-x4pro-touch-480x800.png)
-
-RSVP book list:
-
-![RSVP book list](docs/screenshots/firmware/library-x4-480x800.png)
-
-RSVP reader with ORP ticks and the Sacred Timeline, X4 and X3:
-
-![RSVP reader on X4](docs/screenshots/firmware/rsvp-x4-480x800.png)
-
-![RSVP reader on X3](docs/screenshots/firmware/rsvp-x3-528x792.png)
-
-TVA TemPad monitor, with the Select Program list, Earth details, and the dithered wireframe globe:
-
-![TVA TemPad monitor](docs/screenshots/firmware/tva-monitor-x4-480x800.png)
-
-![TVA TemPad monitor on X3](docs/screenshots/firmware/tva-monitor-x3-528x792.png)
-
-Searching and downloading:
-
-![Searching](docs/screenshots/firmware/tva-search-x4-480x800.png)
-
-![Downloading](docs/screenshots/firmware/tva-download-x4-480x800.png)
-
-Incursion alert, then the two-Earth collision view:
-
-![Incursion alert](docs/screenshots/firmware/tva-alert-x4-480x800.png)
-
-![Incursion collision](docs/screenshots/firmware/tva-incursion-x4-480x800.png)
-
-Earth lineup, pruned archive, identity card, and Chronomonitor:
-
-![Earth lineup](docs/screenshots/firmware/tva-lineup-x4-480x800.png)
-
-![Pruned Earth archive](docs/screenshots/firmware/tva-archive-x4-480x800.png)
-
-![Confirm Identity](docs/screenshots/firmware/tva-identity-x4-480x800.png)
-
-![Chronomonitor Redline Imminent](docs/screenshots/firmware/tva-chrono-x4-480x800.png)
-
-Time Door, a branching Sacred Timeline from the trunk at the bottom:
-
-![Time Door branching timeline](docs/screenshots/firmware/tva-timeline-x4-480x800.png)
-
-![Time Door on X3](docs/screenshots/firmware/tva-timeline-x3-528x792.png)
-
-![O.B. Guidebook](docs/screenshots/firmware/guidebook-x4-480x800.png)
-
-Reader bookmarks, chapters, and the page-reader HUD:
-
-![Bookmarks](docs/screenshots/firmware/bookmarks-x4-480x800.png)
-
-![Chapters](docs/screenshots/firmware/chapters-x4-480x800.png)
-
-![Reader HUD](docs/screenshots/firmware/reader-hud-x4-480x800.png)
-
-![Reading telemetry and 7-day chart](docs/screenshots/firmware/telemetry-x4-480x800.png)
-
-![Focus timer](docs/screenshots/firmware/focus-timer-x4-480x800.png)
-
-![Word sprint](docs/screenshots/firmware/word-sprint-x4-480x800.png)
-
-Settings, English and Bahasa Melayu:
-
-![TemPad settings in English](docs/screenshots/firmware/settings-x4-480x800.png)
-
-![Tetapan TemPad in Bahasa Melayu](docs/screenshots/firmware/settings-bm-x4-480x800.png)
-
-Regenerate the frames with `firmware/tools/host_screenshot/build.sh`.
+These frames are host framebuffer dumps from `firmware/tools/host_screenshot/build.sh`. X4 and X4 Pro frames are 480×800. X3 frames are 528×792.
 
 ### Firmware features
 
-- Full CrossPoint ebook reader for EPUB, TXT, Markdown, and XTC, plus library, file browser, Wi-Fi transfer, OPDS, Calibre, BLE page turner, and OTA.
-- **KOReader progress sync** from the TemPad OS menu and from the reader menu.
-- Boot splash steps Direction A (branching thread) → B (time loop) → C (word stream), then settles on Direction A. Sleep/standby uses the 1-bit mark and wordmark.
-- TemPad TVA chrome on home, menus, the RSVP reader, and the page-reader HUD: 1-bit grid paper, hairline rules, inverted selection, date footer, and the TVA mark. No orange, gradients, glows, or Miss Minutes.
-- TVA monitor: Select Program, the 52 sourced realities in `docs/earths.md`, MCU / COMICS / PRUNED filters, button-stepped or swipe-rotated wireframe globe, incursion alert every 10 seconds, Chronomonitor, identity card, Searching and Downloading bars, and an Archive of pruned and destroyed realities.
-- Incursion alert: Confirm or Right opens the Earth-616 / Earth-828 collision. Left or Back returns.
-- Time Door: bottom-to-top Sacred Timeline with a trunk, forked branches, pruned stubs, date markers, and Earth-828 converging on Earth-616.
-- Left buttons move previous or back. Right buttons move next or forward.
-- RSVP shrinks ORP, bionic, and phrase text so a long word stays inside the frame. Selection uses brackets and an underline.
-- Settings include Reduced Motion. With it off, the globe and collision view step on a short timer.
-- Reader bookmarks: more than one bookmark per book. The list jumps, and Right or a long Confirm opens rename and delete.
-- Chapters: the table of contents jumps to a chapter. Left and Right step to the previous or next chapter.
-- Instant **EN / BM** toggle. Bahasa Melayu uses **PVM** (Penguatkuasa Variasi Masa).
-- Every TemPad screen works with physical buttons. On X4 Pro, the same screens also take taps, and RSVP supports center tap play/pause, left/right WPM zones, and Sacred Timeline scrubbing.
-- **TemPad RSVP** from the library, last book, or reader menu: ORP focal letter with top and bottom ticks, 150–900 WPM, 1W–3W / phrase chunks, sentence and paragraph jumps, Sacred Timeline pruning.
-- RSVP writes CrossPoint `progress.bin` so page reading and RSVP stay aligned.
-- O.B. guidebook source notes, reading telemetry with a 7-day bar chart, focus timer, quote vault (`/tempad/quotes.txt`), word sprint, desk clock / standby, and a 5-letter timeline puzzle.
-- About credits CrossPoint Reader (MIT / GPLv3) and **Built by wartaai.com**.
+- CrossPoint reads EPUB, TXT, Markdown, and XTC. TemPad RSVP opens EPUB, TXT, and Markdown.
+- Home: RSVP speed reader, resume last book, CrossPoint archive, file browser, TVA sim, O.B. guidebook, KOReader progress sync, telemetry, focus timer, quote vault, word sprint, desk clock, timeline puzzle, file transfer, settings, and about.
+- RSVP uses an ORP focal letter with ticks. WPM is 150–900. Chunks are 1W, 2W, 3W, or phrase. A long word shrinks so it stays in the frame. Progress is written to CrossPoint `progress.bin`.
+- Quote vault reads and writes `/tempad/quotes.txt`. Stats live in `/tempad/stats.txt`.
+- TVA monitor lists the same 52 realities, with MCU, COMICS, and PRUNED filters, a wireframe globe, identity, chronomonitor, lineup, archive, and an incursion alert every 10 seconds.
+- Confirm or Right on an alert opens the Earth-616 / Earth-828 collision. Left or Back returns.
+- On X4 Pro, tap **TIME DOOR** or the **LIN** icon to open the Time Door. Button-only builds draw that control, and the current button loop does not map a physical key to it.
+- Bookmarks: more than one per book. Confirm jumps. Right opens rename and delete.
+- Chapters: Confirm jumps. Left and Right move to the previous or next chapter.
+- Instant EN / BM. Bahasa Melayu uses PVM.
+- Settings: language, WPM, chunk, reduced motion, and the CrossPoint settings screen.
+- Boot splash steps Direction A, then B, then C, and settles on Direction A.
 
-### Build firmware
+### Firmware buttons
+
+- Home: Up/Left and Down/Right move the bar. Confirm opens. Back toggles EN/BM. On X4 Pro, tap a row. Back still toggles language.
+- RSVP: Confirm play/pause. Left/Right move one word. Up/Down change WPM. Hold Left/Right for a sentence. Page keys move a paragraph. Hold Confirm to save a quote. On X4 Pro, tap the center to play or pause, the side thirds to change WPM, and drag the timeline to scrub.
+- TVA: Up/Down move the program on the monitor, or the selected Earth elsewhere. Left/Right step Earths on the monitor. Confirm opens a program, or prunes on the other screens. Page forward opens the download view. Page back opens the archive. Back returns to the monitor, then leaves. Hold Back to toggle EN/BM.
+- Bookmarks: Confirm jumps, Right opens rename and delete. Chapters: Confirm jumps, Left/Right previous or next chapter.
+
+### Flash
+
+USB-locked units may need the [Xteink Unlocker](https://crosspointreader.com/#unlock-tool) before a custom image can be written. Official CrossPoint remains the recovery image.
+
+Web flasher: open [crosspointreader.com/#flash-tools](https://crosspointreader.com/#flash-tools), pick the device, choose **Custom .bin**, and upload the matching release file.
+
+Command line:
+
+```bash
+pip install esptool
+# X3 or X4
+esptool.py --chip esp32c3 --port /dev/ttyACM0 --baud 921600 write_flash 0x10000 tempad-x4-firmware.bin
+# X4 Classic or X4 Pro
+esptool.py --chip esp32s3 --port /dev/ttyACM0 --baud 921600 write_flash 0x10000 tempad-x4pro-firmware.bin
+```
+
+Use `tempad-x4classic-firmware.bin` for X4 Classic. TemPad OS replaces the application firmware. It does not install a second OS beside Android. Books stay on the SD card. CrossPoint caches live under `/.crosspoint`. TemPad state lives under `/tempad`.
+
+### Build the firmware
 
 ```bash
 python3 -m pip install -U platformio
-# CrossPoint 2.1.0 expects the pioarduino Espressif platform declared in firmware/platformio.ini
 cd firmware
-pio run -e default    # X3 and X4
-pio run -e x3
+pio run -e x3         # ESP32-C3, same image as x4
 pio run -e x4
 pio run -e x4c        # X4 Classic
 pio run -e x4pro      # X4 Pro
 ```
 
-Host tests for ORP, tokenizer, Sacred Timeline pruning, stats persistence, and the Earth catalog:
+`firmware/.pio/build/<env>/firmware.bin` is the image. Host checks:
 
 ```bash
-g++ -std=c++17 -O2 -I firmware/src firmware/test/tempad/test_tempad.cpp firmware/src/tempad/TemPadTva.cpp firmware/src/tempad/TemPadL10n.cpp -o /tmp/tempad_tests
+g++ -std=c++17 -O2 -I firmware/src firmware/test/tempad/test_tempad.cpp \
+  firmware/src/tempad/TemPadTva.cpp firmware/src/tempad/TemPadL10n.cpp -o /tmp/tempad_tests
 /tmp/tempad_tests
-```
-
-CrossPoint’s own host tests:
-
-```bash
 cmake -S firmware/test -B firmware/build/test
 cmake --build firmware/build/test
 ctest --test-dir firmware/build/test --output-on-failure
+firmware/tools/host_screenshot/build.sh
 ```
 
-### Flash
+GitHub Actions builds `x3`, `x4`, `default`, `x4c`, and `x4pro` on every push.
 
-USB-locked units may need the [Xteink Unlocker](https://crosspointreader.com/#unlock-tool) before any custom firmware can be written. Official CrossPoint remains the recovery image.
+---
 
-Web flasher: open [https://crosspointreader.com/#flash-tools](https://crosspointreader.com/#flash-tools), pick the device, choose **Custom .bin**, and upload the matching `firmware.bin`.
+## Credits and licenses
 
-Command line, X3 or X4:
+The Android app credits KOReader’s Rockchip EPD hooks, PDFBox-Android and `PdfRenderer`, Jsoup, and a Spritz-style ORP reader. About shows TemPad RSVP v5.2.5, the S4 hardware line, and this repository.
 
-```bash
-pip install esptool
-esptool.py --chip esp32c3 --port /dev/ttyACM0 --baud 921600 write_flash 0x10000 firmware/.pio/build/default/firmware.bin
-```
+TemPad OS is based on [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader) 2.1.0. CrossPoint’s own code is MIT (`firmware/LICENSE`). The combined firmware executable is GPLv3 because it includes wolfSSL. Third-party notices are in `firmware/licenses/`. About on the device shows “MIT + GPLv3 (wolfSSL)” and “Built by wartaai.com”.
 
-X4 Classic or X4 Pro:
-
-```bash
-esptool.py --chip esp32s3 --port /dev/ttyACM0 --baud 921600 write_flash 0x10000 firmware/.pio/build/x4pro/firmware.bin
-```
-
-Use `x4c/firmware.bin` for X4 Classic.
-
-### Dual boot notes
-
-TemPad OS replaces the stock reader firmware in the application slot. It does not install a second OS beside Android; the S4 stays on the Android app. To return an X3/X4/X4 Classic/X4 Pro to official CrossPoint or stock firmware, flash that image with the same web flasher or `esptool` command. Keep a known-good `.bin` before experimenting. Books stay on the SD card; CrossPoint caches live under `/.crosspoint`, and TemPad stats/quotes live under `/tempad`.
-
-### Firmware controls
-
-- TemPad OS menu: Up/Down or Left/Right move the inverted bar, Confirm opens, Back toggles EN/BM. On touch, tap a row.
-- RSVP: Confirm play/pause, Left/Right word, Up/Down WPM, long-press Left/Right sentence, page keys paragraph, long-press Confirm saves a quote. Touch: center play/pause, left/right thirds change WPM, drag the timeline to scrub.
-- TVA sim: Up/Down move the program or the selected Earth, Left/Right step and rotate the Earth, Confirm opens a program or prunes, Page keys switch TemPad / Guidebook / Archive, Back returns to the monitor and then leaves the sim. Hold Back toggles EN/BM. Bottom bar: PRUNE, TIME DOOR, BACK TO REALITY. On X4 Pro, tap the tabs, icon strip, and bottom bar, and swipe to step the Earth.
-- Bookmarks: Confirm jumps, Right opens rename and delete. Chapters: Confirm jumps, Left/Right previous or next chapter.
-- Guidebook, quotes, sprint, timer, clock, and puzzle all expose Back plus Confirm, with tap targets on X4 Pro.
+The screenshots in this repository use generated shelf art or host framebuffer dumps. They do not include published book covers.

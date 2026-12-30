@@ -25,7 +25,7 @@ class V522ScreenshotTest {
     fun capturesV522Screens() {
         val out = File("/opt/cursor/artifacts")
         out.mkdirs()
-        val docs = File("/agent/repos/rsvptvatempad/docs/screenshots")
+        val docs = File("/opt/cursor/artifacts/v522-preview")
         docs.mkdirs()
 
         captureViewport("INTERNATIONALIZATION", RsvpOptions.MODE_ORP, File(out, "v522-orp-max.png"), docs)

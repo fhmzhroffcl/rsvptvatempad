@@ -35,7 +35,7 @@ class V523ScreenshotTest {
     fun capturesV523Screens() {
         val out = File("/opt/cursor/artifacts")
         out.mkdirs()
-        val docs = File("/agent/repos/rsvptvatempad/docs/screenshots")
+        val docs = File("/opt/cursor/artifacts/v524-preview")
         docs.mkdirs()
 
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -107,9 +107,7 @@ class V523ScreenshotTest {
             Triple("Dark Reign - Fantastic Four 01", "Marvel", "")
         )
         return rows.mapIndexed { index, (title, author, file) ->
-            val cover = if (file.isBlank()) {
-                CoverFrame.wrap(null, title, author, "BK-%03d".format(index + 1), CoverStamp.NEW, title.hashCode(), 107, 150)
-            } else framedCover(cache, title, author, file, index)
+            val cover = CoverFrame.shelf(null, title, title.hashCode(), 107, 150)
             ShelfItem(
                 ShelfBook("/tmp/$index", title, "EPUB", SourceType.EPUB, 1, 1),
                 cover,

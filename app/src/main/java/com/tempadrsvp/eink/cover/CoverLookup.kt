@@ -27,7 +27,7 @@ class UrlCoverHttp : CoverHttp {
                 connectTimeout = 6000
                 readTimeout = 8000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "TemPadRSVP/5.2.4 (XTEINK S4)")
+                setRequestProperty("User-Agent", "TemPadRSVP/5.2.5 (XTEINK S4)")
             }
             conn.inputStream.use { it.readBytes() }.also { conn.disconnect() }
         } catch (_: Exception) {
@@ -45,8 +45,11 @@ class CoverLookup(private val http: CoverHttp) {
     fun candidates(identity: BookIdentity): List<CoverCandidate> {
         val found = ArrayList<CoverCandidate>()
         verifiedOverride(identity)?.let { found += it }
-        found += openLibrary(identity)
-        if (found.none { it.score >= 0.45f }) found += googleBooks(identity)
+        val english = prefersEnglish(identity.title)
+        found += openLibrary(identity, englishOnly = english)
+        if (english && found.none { it.score >= 0.45f }) found += openLibrary(identity, englishOnly = false)
+        if (found.none { it.score >= 0.45f }) found += googleBooks(identity, englishOnly = english)
+        if (english && found.none { it.score >= 0.45f }) found += googleBooks(identity, englishOnly = false)
         return found
             .filter { it.score >= 0.28f }
             .sortedWith(compareByDescending<CoverCandidate> { it.score }.thenByDescending { it.widthHint })
@@ -59,9 +62,11 @@ class CoverLookup(private val http: CoverHttp) {
         return bytes
     }
 
-    private fun openLibrary(identity: BookIdentity): List<CoverCandidate> {
+    private fun openLibrary(identity: BookIdentity, englishOnly: Boolean): List<CoverCandidate> {
         val q = buildString {
             append("https://openlibrary.org/search.json?limit=8")
+            append("&fields=title,author_name,cover_i,cover_edition_key,key,isbn,language")
+            if (englishOnly) append("&language=eng")
             if (identity.isbn.isNotBlank()) append("&isbn=").append(enc(identity.isbn))
             else {
                 append("&title=").append(enc(identity.title))
@@ -79,7 +84,14 @@ class CoverLookup(private val http: CoverHttp) {
             val doc = docs.optJSONObject(i) ?: continue
             val title = doc.optString("title")
             val author = doc.optJSONArray("author_name")?.optString(0).orEmpty()
-            val score = similarity(identity, title, author)
+            val languages = doc.optJSONArray("language")
+            val englishHit = languages == null || languages.length() == 0 || (0 until languages.length()).any {
+                languages.optString(it).equals("eng", ignoreCase = true)
+            }
+            if (englishOnly && !englishHit && !titleLooksEnglish(title)) continue
+            var score = similarity(identity, title, author)
+            if (englishOnly && englishHit) score = (score + 0.08f).coerceAtMost(1f)
+            if (englishOnly && !titleLooksEnglish(title)) score *= 0.55f
             val isbn = doc.optJSONArray("isbn")?.optString(0).orEmpty().ifBlank { identity.isbn }
             val olid = doc.optString("cover_edition_key").ifBlank {
                 doc.optString("key").substringAfterLast('/')
@@ -96,9 +108,10 @@ class CoverLookup(private val http: CoverHttp) {
         return out
     }
 
-    private fun googleBooks(identity: BookIdentity): List<CoverCandidate> {
+    private fun googleBooks(identity: BookIdentity, englishOnly: Boolean): List<CoverCandidate> {
         val q = enc(listOf(identity.title, identity.author, identity.isbn).filter { it.isNotBlank() }.joinToString(" "))
-        val body = http.get("https://www.googleapis.com/books/v1/volumes?q=$q&maxResults=6")
+        val lang = if (englishOnly) "&langRestrict=en" else ""
+        val body = http.get("https://www.googleapis.com/books/v1/volumes?q=$q&maxResults=6$lang")
             ?.toString(Charsets.UTF_8) ?: return emptyList()
         val items = try {
             JSONObject(body).optJSONArray("items") ?: JSONArray()
@@ -110,6 +123,8 @@ class CoverLookup(private val http: CoverHttp) {
             val info = items.optJSONObject(i)?.optJSONObject("volumeInfo") ?: continue
             val title = info.optString("title")
             val author = info.optJSONArray("authors")?.optString(0).orEmpty()
+            val language = info.optString("language")
+            if (englishOnly && language.isNotBlank() && !language.startsWith("en", ignoreCase = true)) continue
             val links = info.optJSONObject("imageLinks") ?: continue
             val raw = links.optString("extraLarge")
                 .ifBlank { links.optString("large") }
@@ -157,7 +172,7 @@ class CoverLookup(private val http: CoverHttp) {
             VerifiedCover("brave new world revisited", "huxley", 15185160),
             VerifiedCover("finnegans wake", "joyce", 15406966),
             VerifiedCover("the war of the worlds", "wells", 14265131),
-            VerifiedCover("the time machine", "wells", 9009316),
+            VerifiedCover("the time machine", "wells", 15377955),
             VerifiedCover("the fall of the house of usher", "poe", 11695570),
             VerifiedCover("utopia", "more", 13182727),
             VerifiedCover("the beginning of infinity", "deutsch", 10870600)
@@ -179,6 +194,21 @@ class CoverLookup(private val http: CoverHttp) {
                 widthHint = 800,
                 score = 1f
             )
+        }
+
+        fun prefersEnglish(title: String): Boolean {
+            val letters = title.filter { it.isLetter() }
+            if (letters.isEmpty()) return true
+            val latin = letters.count { it.code < 0x0250 }
+            if (latin * 10 < letters.length * 8) return false
+            val words = normalize(title).split(' ').filter { it.isNotBlank() }.toSet()
+            return words.none { it in NON_ENGLISH_MARKERS }
+        }
+
+        fun titleLooksEnglish(title: String): Boolean {
+            val n = normalize(title)
+            if (n.contains("zeitmaschine") || n.contains("die zeit")) return false
+            return prefersEnglish(title)
         }
 
         fun keepOriginalTitle(title: String): Boolean =
@@ -229,6 +259,12 @@ class CoverLookup(private val http: CoverHttp) {
                 .toSet()
 
         private val STOP = setOf("the", "a", "an", "of", "and", "or")
+        private val NON_ENGLISH_MARKERS = setOf(
+            "der", "die", "das", "und", "ein", "eine",
+            "le", "la", "les", "une", "des",
+            "el", "los", "las", "una",
+            "dan", "yang", "untuk"
+        )
 
         private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
     }

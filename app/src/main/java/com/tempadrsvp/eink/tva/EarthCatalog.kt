@@ -39,7 +39,7 @@ data class EarthRecord(
 }
 
 /**
- * Sourced Earths and named realities for TemPad 5.2.4.
+ * Sourced Earths and named realities for TemPad 5.2.5.
  * Numbers are taken from the cited pages. Unnumbered rows are labeled unnumbered.
  */
 object EarthCatalog {

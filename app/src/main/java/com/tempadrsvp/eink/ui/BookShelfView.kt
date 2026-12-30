@@ -142,18 +142,22 @@ class BookShelfView @JvmOverloads constructor(
             canvas.drawRect(rect, stroke)
             val bmp = item.cover
             if (bmp != null && !bmp.isRecycled) {
-                val boxW = (rect.width() - 4f).coerceAtLeast(1f)
-                val boxH = (rect.height() - 4f).coerceAtLeast(1f)
-                val scale = min(boxW / bmp.width.toFloat(), boxH / bmp.height.toFloat())
-                val dw = bmp.width * scale
-                val dh = bmp.height * scale
+                var dw = rect.height() * bmp.width / bmp.height.toFloat()
+                var dh = rect.height()
+                if (dw > rect.width()) {
+                    dw = rect.width()
+                    dh = rect.width() * bmp.height / bmp.width.toFloat()
+                }
                 val dst = Rect(
-                    (rect.left + 2f + (boxW - dw) / 2f).toInt(),
-                    (rect.top + 2f + (boxH - dh) / 2f).toInt(),
-                    (rect.left + 2f + (boxW + dw) / 2f).toInt(),
-                    (rect.top + 2f + (boxH + dh) / 2f).toInt()
+                    (rect.left + (rect.width() - dw) / 2f).toInt(),
+                    (rect.top + (rect.height() - dh) / 2f).toInt(),
+                    (rect.left + (rect.width() + dw) / 2f).toInt(),
+                    (rect.top + (rect.height() + dh) / 2f).toInt()
                 )
+                canvas.save()
+                canvas.clipRect(rect)
                 canvas.drawBitmap(bmp, null, dst, bmpPaint)
+                canvas.restore()
             } else {
                 canvas.drawRect(rect.left + 4, rect.top + 4, rect.right - 4, rect.bottom - 4, stroke)
             }

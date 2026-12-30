@@ -26,7 +26,8 @@ class CoverCache(
     fun dir(): File = File(context.filesDir, "tva-covers").apply { mkdirs() }
 
     fun key(book: ShelfBook, style: CoverStyle, candidate: Int, embedded: Boolean, frameW: Int = CoverFrame.W, frameH: Int = CoverFrame.H): String {
-        val raw = "${book.path}|${book.modified}|${book.sizeBytes}|${style.name}|$candidate|$embedded|${frameW}x$frameH"
+        val layout = if (CoverFrame.shelfThumb(frameW, frameH)) "shelf" else "frame"
+        val raw = "${book.path}|${book.modified}|${book.sizeBytes}|${style.name}|$candidate|$embedded|${frameW}x$frameH|$layout"
         val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }
@@ -110,16 +111,27 @@ class CoverCache(
         if (holdOriginal) {
             val extracted = CoverExtractor.extract(book)
             art = extracted.bitmap
-            val framed = art ?: CoverFrame.wrap(
-                null,
-                identity.title.ifBlank { book.title },
-                identity.author.ifBlank { extracted.author },
-                fileNo,
-                stamp,
-                book.title.hashCode(),
-                frameW,
-                frameH
-            )
+            val shelf = CoverFrame.shelfThumb(frameW, frameH)
+            val framed = when {
+                shelf -> CoverFrame.shelf(
+                    art,
+                    identity.title.ifBlank { book.title },
+                    book.title.hashCode(),
+                    frameW,
+                    frameH
+                )
+                art != null -> art
+                else -> CoverFrame.wrap(
+                    null,
+                    identity.title.ifBlank { book.title },
+                    identity.author.ifBlank { extracted.author },
+                    fileNo,
+                    stamp,
+                    book.title.hashCode(),
+                    frameW,
+                    frameH
+                )
+            }
             val out = pngFile(book, style, 0, true, frameW, frameH)
             FileOutputStream(out).use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }
             writeMeta(book, CoverMeta(if (art != null) "embedded" else "typographic", 0, style.name, false, true))
@@ -146,17 +158,31 @@ class CoverCache(
             if (art != null) source = "embedded"
         }
 
-        val processed = art?.let { processArt(it, style, CoverFrame.artBoxW(frameW), CoverFrame.artBoxH(frameH)) }
-        val framed = CoverFrame.wrap(
-            processed,
-            identity.title.ifBlank { book.title },
-            identity.author,
-            fileNo,
-            stamp,
-            (book.title.hashCode()),
-            frameW,
-            frameH
-        )
+        val shelf = CoverFrame.shelfThumb(frameW, frameH)
+        val processed = art?.let {
+            if (shelf) processArt(it, style, (frameW - 2).coerceAtLeast(16), (frameH - 2).coerceAtLeast(16))
+            else processArt(it, style, CoverFrame.artBoxW(frameW), CoverFrame.artBoxH(frameH))
+        }
+        val framed = if (shelf) {
+            CoverFrame.shelf(
+                processed,
+                identity.title.ifBlank { book.title },
+                book.title.hashCode(),
+                frameW,
+                frameH
+            )
+        } else {
+            CoverFrame.wrap(
+                processed,
+                identity.title.ifBlank { book.title },
+                identity.author,
+                fileNo,
+                stamp,
+                (book.title.hashCode()),
+                frameW,
+                frameH
+            )
+        }
         val embedded = source == "embedded" || forceEmbedded
         val out = pngFile(book, style, usedIndex, embedded, frameW, frameH)
         FileOutputStream(out).use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }

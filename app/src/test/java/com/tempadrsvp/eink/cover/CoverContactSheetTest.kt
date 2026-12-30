@@ -78,13 +78,10 @@ class CoverContactSheetTest {
                 fullH
             )
             full += title to framed
-            val shelfProcessed = cache.processArt(decoded, CoverStyle.FS, CoverFrame.artBoxW(107), CoverFrame.artBoxH(150))
-            shelf += title to CoverFrame.wrap(
+            val shelfProcessed = cache.processArt(decoded, CoverStyle.FS, 105, 148)
+            shelf += title to CoverFrame.shelf(
                 shelfProcessed,
                 title,
-                author,
-                "BK-%03d".format(index + 1),
-                CoverStamp.NEW,
                 title.hashCode(),
                 107,
                 150

@@ -42,6 +42,62 @@ object CoverFrame {
     fun artBoxW(frameW: Int = W): Int = ((ART_RIGHT - ART_LEFT) * frameW / W.toFloat()).toInt().coerceAtLeast(24)
     fun artBoxH(frameH: Int = H): Int = ((ART_BOTTOM - ART_TOP) * frameH / H.toFloat()).toInt().coerceAtLeast(28)
 
+    fun shelfThumb(frameW: Int, frameH: Int): Boolean = frameW < 140 && frameH < 200
+
+    /** Shelf thumbnail: art fills the row height. The list already shows the title. */
+    fun shelf(
+        art: Bitmap?,
+        title: String,
+        titleHash: Int,
+        outW: Int,
+        outH: Int
+    ): Bitmap {
+        val width = outW.coerceAtLeast(24)
+        val height = outH.coerceAtLeast(28)
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        val stroke = Paint().apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+            isAntiAlias = false
+        }
+        if (art != null && !art.isRecycled) {
+            val fitted = fitHeight(art.width, art.height, width - 2, height - 2)
+            val left = 1 + (width - 2 - fitted.width()) / 2
+            val top = 1 + (height - 2 - fitted.height()) / 2
+            fitted.offset(left, top)
+            c.drawBitmap(art, null, fitted, Paint().apply { isFilterBitmap = false })
+        } else {
+            val ink = Paint().apply {
+                color = Color.BLACK
+                isAntiAlias = false
+                style = Paint.Style.FILL
+            }
+            val text = Paint().apply {
+                color = Color.BLACK
+                typeface = Typeface.MONOSPACE
+                isAntiAlias = false
+            }
+            typographic(c, ink, text, title, titleHash, Rect(2, 2, width - 2, height - 2), 1f)
+        }
+        c.drawRect(0.5f, 0.5f, width - 0.5f, height - 0.5f, stroke)
+        return bmp
+    }
+
+    private fun fitHeight(srcW: Int, srcH: Int, boxW: Int, boxH: Int): Rect {
+        val sw = srcW.coerceAtLeast(1)
+        val sh = srcH.coerceAtLeast(1)
+        var h = boxH.coerceAtLeast(1)
+        var w = (sw * (h / sh.toFloat())).toInt().coerceAtLeast(1)
+        if (w > boxW) {
+            w = boxW.coerceAtLeast(1)
+            h = (sh * (w / sw.toFloat())).toInt().coerceAtLeast(1)
+        }
+        return Rect(0, 0, w, h)
+    }
+
     private fun drawFrame(
         c: Canvas,
         art: Bitmap?,
