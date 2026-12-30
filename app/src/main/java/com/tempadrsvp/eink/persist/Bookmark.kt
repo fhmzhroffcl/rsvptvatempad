@@ -12,7 +12,8 @@ data class Bookmark(
     val percent: Int,
     val snippet: String,
     val timestamp: Long,
-    val label: String
+    val label: String,
+    val tokenizer: String = ""
 ) {
     fun displayLabel(): String = label.ifBlank { chapterName.ifBlank { "BOOKMARK" } }
 }

@@ -30,6 +30,9 @@ object Orp {
     /** Absolute character index of the focal letter inside [token]. */
     fun focalIndex(token: String): Int {
         if (token.isEmpty()) return 0
+        if (token.any { com.tempadrsvp.eink.text.Cjk.isIdeograph(it) }) {
+            return (token.length / 2).coerceAtMost(token.lastIndex)
+        }
         val core = letterCoreRange(token)
         if (core.isEmpty()) {
             return (token.length / 2).coerceAtMost(token.lastIndex)

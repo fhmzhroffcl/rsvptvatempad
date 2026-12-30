@@ -44,6 +44,7 @@ import com.tempadrsvp.eink.persist.ReadingStore
 import com.tempadrsvp.eink.persist.RecentFile
 import com.tempadrsvp.eink.rsvp.Chunker
 import com.tempadrsvp.eink.rsvp.Pages
+import com.tempadrsvp.eink.rsvp.ProgressMap
 import com.tempadrsvp.eink.rsvp.RsvpOptions
 import com.tempadrsvp.eink.rsvp.Scrub
 import com.tempadrsvp.eink.rsvp.TimelinePruner
@@ -117,6 +118,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     private lateinit var chaptersView: ChaptersView
     private var contents: List<TocEntry> = emptyList()
     private var archiveBook: ShelfBook? = null
+    private var shelfConfirmLong = false
     private var pendingPanel: String? = null
     private var readerKeyLong = false
 
@@ -312,6 +314,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         homeColumn.addView(coverProgress)
         homeColumn.addView(grantBtn)
         homeColumn.addView(shelf)
+        pager.root.visibility = View.GONE
         homeColumn.addView(pager.root)
         homeColumn.addView(homeMenu)
 
@@ -971,8 +974,14 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             library.firstOrNull { it.path == lastId }?.title.orEmpty()
         }
         swipePrompt.visibility = View.VISIBLE
+        val promptTitle = if (com.tempadrsvp.eink.text.Cjk.contains(lastTitle)) lastTitle else lastTitle.uppercase()
+        swipePrompt.typeface = if (com.tempadrsvp.eink.text.Cjk.contains(lastTitle)) {
+            com.tempadrsvp.eink.text.CjkFonts.typeface() ?: Typeface.MONOSPACE
+        } else {
+            Typeface.MONOSPACE
+        }
         swipePrompt.text = if (lastTitle.isNotBlank()) {
-            "${L10n.tapCover()}  ·  ${lastTitle.uppercase().take(28)}"
+            "${L10n.tapCover()}  ·  ${promptTitle.take(28)}"
         } else {
             L10n.tapCover()
         }
@@ -1097,7 +1106,14 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         book = document
         tokenized = Tokenizer.tokenize(document.chapters)
         val saved = store.loadProgress(document.id)
-        wordIndex = saved?.wordIndex?.coerceIn(0, (tokenized.wordCount - 1).coerceAtLeast(0)) ?: 0
+        wordIndex = if (saved == null) 0 else ProgressMap.restore(
+            document.chapters,
+            tokenized,
+            saved.wordIndex,
+            saved.wordCount,
+            saved.tokenizer
+        )
+        remapBookmarks(document)
         bookmarkIndex = store.loadBookmark(document.id)
         contents = ContentsIndex.resolve(document, tokenized)
         if (saved != null) {
@@ -1534,7 +1550,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
                 chapterIndex = tokenized.chapterIndexForWord(wordIndex),
                 wpm = settings.wpm,
                 wordCount = tokenized.wordCount,
-                pageCount = book.pageCount
+                pageCount = book.pageCount,
+                tokenizer = ProgressMap.TOKENIZER
             )
         )
     }
@@ -1570,6 +1587,13 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             com.tempadrsvp.eink.input.KeyMap.Side.LEFT -> return handleVolumeKey(up = true, event = event)
             com.tempadrsvp.eink.input.KeyMap.Side.RIGHT -> return handleVolumeKey(up = false, event = event)
             com.tempadrsvp.eink.input.KeyMap.Side.CONFIRM -> {
+                if (screen == Screen.HOME && !settingsOpen) {
+                    if (event?.repeatCount == 0) {
+                        shelfConfirmLong = false
+                        event.startTracking()
+                    }
+                    return true
+                }
                 if (screen == Screen.READER) togglePlay()
                 if (screen == Screen.BOOKMARKS) bookmarksView.confirm()
                 if (screen == Screen.CHAPTERS) chaptersView.confirm()
@@ -1600,6 +1624,10 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
                 if (keyCode == KeyEvent.KEYCODE_BOOKMARK || keyCode == KeyEvent.KEYCODE_MENU) {
                     if (screen == Screen.READER) {
                         openBookmarks()
+                        return true
+                    }
+                    if (screen == Screen.HOME) {
+                        shelf.openMenu()
                         return true
                     }
                 }
@@ -1686,6 +1714,12 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             return true
         }
         if (up || down) return true
+        if (com.tempadrsvp.eink.input.KeyMap.side(keyCode) == com.tempadrsvp.eink.input.KeyMap.Side.CONFIRM &&
+            screen == Screen.HOME && !settingsOpen
+        ) {
+            if (!shelfConfirmLong) shelf.confirm()
+            return true
+        }
         return super.onKeyUp(keyCode, event)
     }
 
@@ -1698,6 +1732,13 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         if (screen == Screen.READER && com.tempadrsvp.eink.input.KeyMap.isPrevious(keyCode)) {
             readerKeyLong = true
             openChapters()
+            return true
+        }
+        if (screen == Screen.HOME &&
+            com.tempadrsvp.eink.input.KeyMap.side(keyCode) == com.tempadrsvp.eink.input.KeyMap.Side.CONFIRM
+        ) {
+            shelfConfirmLong = true
+            shelf.openMenu()
             return true
         }
         return super.onKeyLongPress(keyCode, event)
@@ -1735,7 +1776,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
                 else -> jumpBySetting(if (up) -1 else 1)
             }
             screen == Screen.HOME -> {
-                shelf.pageBy(if (up) -1 else 1)
+                shelf.step(if (up) -1 else 1)
+                refreshPager()
                 eink.apply(shelf, EinkController.Mode.FULL)
             }
         }
@@ -1838,7 +1880,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             percent = Pages.percent(wordIndex, tokenized.wordCount),
             snippet = snippet,
             timestamp = System.currentTimeMillis(),
-            label = ""
+            label = "",
+            tokenizer = ProgressMap.TOKENIZER
         )
         store.addBookmark(mark)
         bookmarkIndex = wordIndex
@@ -1860,6 +1903,26 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     private fun closeBookmarks() {
         bookmarksView.visibility = View.GONE
         showReader()
+    }
+
+    private fun remapBookmarks(document: BookDocument) {
+        val marks = store.loadBookmarks(document.id)
+        if (marks.isEmpty()) return
+        var changed = false
+        marks.forEach { mark ->
+            if (mark.tokenizer == ProgressMap.TOKENIZER) return@forEach
+            val mapped = ProgressMap.restore(
+                document.chapters,
+                tokenized,
+                mark.wordIndex,
+                0,
+                mark.tokenizer
+            )
+            store.deleteBookmark(document.id, mark.id)
+            store.addBookmark(mark.copy(wordIndex = mapped, tokenizer = ProgressMap.TOKENIZER))
+            changed = true
+        }
+        if (changed) bookmarkIndex = store.loadBookmark(document.id)
     }
 
     private fun jumpToBookmark(mark: Bookmark) {

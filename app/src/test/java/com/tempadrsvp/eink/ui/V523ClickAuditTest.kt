@@ -175,7 +175,7 @@ class V523ClickAuditTest {
             override fun onPage(delta: Int) {}
         }
         layoutView(shelf)
-        tap(shelf, 200f, 40f)
+        tap(shelf, 100f, 80f)
         assertTrue(opened)
     }
 

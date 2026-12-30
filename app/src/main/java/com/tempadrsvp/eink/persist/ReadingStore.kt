@@ -9,7 +9,8 @@ data class ReadingProgress(
     val chapterIndex: Int,
     val wpm: Int,
     val wordCount: Int = 0,
-    val pageCount: Int = 0
+    val pageCount: Int = 0,
+    val tokenizer: String = ""
 )
 
 data class RecentFile(
@@ -127,7 +128,8 @@ class ReadingStore(private val kv: KeyValueStore) {
             progress.chapterIndex.coerceAtLeast(0).toString(),
             Timing.clampWpm(progress.wpm).toString(),
             progress.wordCount.coerceAtLeast(0).toString(),
-            progress.pageCount.coerceAtLeast(0).toString()
+            progress.pageCount.coerceAtLeast(0).toString(),
+            progress.tokenizer
         ).joinToString("|")
         kv.putString(progressKey(progress.bookId), payload)
         kv.putString(KEY_LAST_BOOK, progress.bookId)
@@ -145,7 +147,8 @@ class ReadingStore(private val kv: KeyValueStore) {
                 chapterIndex = parts[2].toInt().coerceAtLeast(0),
                 wpm = Timing.clampWpm(parts[3].toInt()),
                 wordCount = parts.getOrNull(4)?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                pageCount = parts.getOrNull(5)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                pageCount = parts.getOrNull(5)?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                tokenizer = parts.getOrNull(6).orEmpty()
             )
         } catch (_: Exception) {
             null
@@ -275,7 +278,8 @@ class ReadingStore(private val kv: KeyValueStore) {
         mark.percent.coerceIn(0, 100).toString(),
         ReadingStore.escape(mark.snippet),
         mark.timestamp.toString(),
-        ReadingStore.escape(mark.label)
+        ReadingStore.escape(mark.label),
+        mark.tokenizer
     ).joinToString("|")
 
     private fun decodeBookmark(bookId: String, line: String): Bookmark? {
@@ -290,7 +294,8 @@ class ReadingStore(private val kv: KeyValueStore) {
                 percent = parts[3].toInt().coerceIn(0, 100),
                 snippet = ReadingStore.unescape(parts[4]),
                 timestamp = parts[5].toLong(),
-                label = parts.getOrNull(6)?.let { ReadingStore.unescape(it) }.orEmpty()
+                label = parts.getOrNull(6)?.let { ReadingStore.unescape(it) }.orEmpty(),
+                tokenizer = parts.getOrNull(7).orEmpty()
             )
         } catch (_: Exception) {
             null

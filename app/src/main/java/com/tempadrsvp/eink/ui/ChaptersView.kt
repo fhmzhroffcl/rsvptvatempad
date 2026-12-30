@@ -8,6 +8,9 @@ import android.view.MotionEvent
 import android.view.View
 import com.tempadrsvp.eink.i18n.L10n
 import com.tempadrsvp.eink.parse.TocEntry
+import com.tempadrsvp.eink.text.Cjk
+import com.tempadrsvp.eink.text.CjkDraw
+import com.tempadrsvp.eink.text.CjkFonts
 
 /** Contents list. Current chapter stays inverted. Tap or confirm jumps. */
 class ChaptersView(context: Context) : View(context) {
@@ -57,6 +60,7 @@ class ChaptersView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(palette.bg)
+        CjkFonts.ensure()
         paint.color = palette.fg
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.5f
@@ -67,7 +71,8 @@ class ChaptersView(context: Context) : View(context) {
         canvas.drawText(L10n.contents(), 20f, 36f, paint)
         paint.typeface = Typeface.MONOSPACE
         paint.textSize = 12f
-        canvas.drawText(bookTitle.uppercase().take(42), 20f, 54f, paint)
+        val shownTitle = if (Cjk.contains(bookTitle)) bookTitle else bookTitle.uppercase()
+        CjkDraw.draw(canvas, CjkDraw.ellipsize(shownTitle, paint, width - 40f), 20f, 54f, paint)
         canvas.drawLine(16f, 62f, width - 16f, 62f, paint)
 
         val top = 70f
@@ -91,7 +96,8 @@ class ChaptersView(context: Context) : View(context) {
             paint.textSize = 13f
             val mark = if (current) "> " else "  "
             val indent = "  ".repeat(entry.level.coerceIn(0, 3))
-            canvas.drawText((mark + indent + entry.title).take(52), 24f, y + 19f, paint)
+            val row = mark + indent + entry.title
+            CjkDraw.draw(canvas, CjkDraw.ellipsize(row, paint, width - 48f), 24f, y + 19f, paint)
             paint.color = palette.fg
         }
 

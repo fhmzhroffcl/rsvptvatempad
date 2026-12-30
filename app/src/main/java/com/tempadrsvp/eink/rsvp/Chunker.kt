@@ -55,7 +55,7 @@ object Chunker {
         if (end == start) return single(first)
         val last = tokens[end]
         return Chunk(
-            display = parts.joinToString(" "),
+            display = CjkSegmenter.join(parts),
             focalIndex = first.focalIndex,
             startWordIndex = start,
             endWordIndex = end,
@@ -72,7 +72,7 @@ object Chunker {
         while (end + 1 < tokens.size && (end - start + 1) < PHRASE_MAX_WORDS) {
             val next = tokens[end + 1]
             if (next.chapterIndex != first.chapterIndex) break
-            val candidate = "$display ${next.text}"
+            val candidate = CjkSegmenter.join(listOf(display, next.text))
             if (candidate.length > PHRASE_MAX_CHARS) break
             display = candidate
             end++

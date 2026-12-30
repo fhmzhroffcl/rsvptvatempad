@@ -27,7 +27,7 @@ class UrlCoverHttp : CoverHttp {
                 connectTimeout = 6000
                 readTimeout = 8000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "TemPadRSVP/5.2.5 (XTEINK S4)")
+                setRequestProperty("User-Agent", "TemPadRSVP/5.3.0 (XTEINK S4)")
             }
             conn.inputStream.use { it.readBytes() }.also { conn.disconnect() }
         } catch (_: Exception) {
@@ -227,7 +227,7 @@ class CoverLookup(private val http: CoverHttp) {
         fun normalize(text: String): String =
             text.lowercase()
                 .replace('é', 'e').replace('ë', 'e').replace('ö', 'o')
-                .replace(Regex("[^a-z0-9]+"), " ")
+                .replace(Regex("[^a-z0-9\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]+"), " ")
                 .replace(Regex("\\s+"), " ")
                 .trim()
 
@@ -252,11 +252,20 @@ class CoverLookup(private val http: CoverHttp) {
             return hit / max(left.size, right.size).toFloat()
         }
 
-        private fun tokens(text: String): Set<String> =
-            text.lowercase().replace(Regex("[^a-z0-9 ]"), " ").split(' ')
-                .map { it.trim() }
-                .filter { it.length > 1 && it !in STOP }
-                .toSet()
+        private fun tokens(text: String): Set<String> {
+            val out = LinkedHashSet<String>()
+            normalize(text).split(' ').map { it.trim() }.filter { it.isNotEmpty() }.forEach { part ->
+                val cjk = part.filter { com.tempadrsvp.eink.text.Cjk.isIdeograph(it) }
+                if (cjk.isNotEmpty()) {
+                    out.add(cjk)
+                    if (cjk.length == 1) out.add(cjk)
+                    for (i in 0 until cjk.length - 1) out.add(cjk.substring(i, i + 2))
+                }
+                val latin = part.filter { it in 'a'..'z' || it in '0'..'9' }
+                if (latin.length > 1 && latin !in STOP) out.add(latin)
+            }
+            return out
+        }
 
         private val STOP = setOf("the", "a", "an", "of", "and", "or")
         private val NON_ENGLISH_MARKERS = setOf(
