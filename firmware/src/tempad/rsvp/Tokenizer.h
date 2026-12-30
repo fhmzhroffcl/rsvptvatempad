@@ -6,20 +6,50 @@
 #include "Chunker.h"
 #include "Orp.h"
 #include "Timing.h"
+#include "tempad/TemPadCjkText.h"
 
 namespace tempad {
 namespace rsvp {
 
 inline void splitWords(const std::string& paragraph, std::vector<std::string>& out) {
   std::string cur;
-  for (char ch : paragraph) {
-    if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
+  int cjkRun = 0;
+  const char* p = paragraph.c_str();
+  while (*p) {
+    const char* start = p;
+    const uint32_t cp = cjk::nextCodepoint(p);
+    if (cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r') {
       if (!cur.empty()) {
         out.push_back(cur);
         cur.clear();
+        cjkRun = 0;
       }
-    } else {
-      cur.push_back(ch);
+      continue;
+    }
+    if (cjk::isBreakableCjk(cp)) {
+      if (!cur.empty() && cjkRun == 0) {
+        out.push_back(cur);
+        cur.clear();
+      }
+      cur.append(start, static_cast<size_t>(p - start));
+      cjkRun++;
+      // Short RSVP groups: two Han characters, then a new token.
+      if (cjkRun >= 2) {
+        out.push_back(cur);
+        cur.clear();
+        cjkRun = 0;
+      }
+      continue;
+    }
+    if (cjkRun > 0) {
+      out.push_back(cur);
+      cur.clear();
+      cjkRun = 0;
+    }
+    cur.append(start, static_cast<size_t>(p - start));
+    if (cjk::isCjkPunctuation(cp) && !cur.empty()) {
+      out.push_back(cur);
+      cur.clear();
     }
   }
   if (!cur.empty()) out.push_back(cur);
@@ -73,17 +103,8 @@ inline std::vector<Token> tokenizeText(const std::string& text, int chapterIndex
 }
 
 inline int countWords(const std::string& text) {
-  int n = 0;
-  bool in = false;
-  for (char ch : text) {
-    if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
-      in = false;
-    } else if (!in) {
-      in = true;
-      n++;
-    }
-  }
-  return n;
+  auto tokens = tokenizeText(text, 0, 0);
+  return static_cast<int>(tokens.size());
 }
 
 }  // namespace rsvp

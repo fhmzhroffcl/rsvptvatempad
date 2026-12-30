@@ -13,6 +13,7 @@
 #include <cstring>
 
 #include "TxtToHtml.h"
+#include "../../src/tempad/TemPadCjkText.h"
 
 bool Txt::isTxtOrMd(std::string_view path) {
   return FsHelpers::hasTxtExtension(path) || FsHelpers::hasMarkdownExtension(path);
@@ -105,9 +106,18 @@ bool Txt::streamTxtToHtml(const std::string& filepath, Print& out) {
   const size_t srcSize = src.size();
   LOG_DBG("TXT", "Converting TXT/MD to HTML: %s (%zu bytes)", filepath.c_str(), srcSize);
 
-  const bool ok = TxtToHtml::stream(
-      filepath, &src, [](void* ctx, uint8_t* buf, size_t size) { return static_cast<HalFile*>(ctx)->read(buf, size); },
-      out);
+  bool ok = false;
+  if (srcSize > 0 && srcSize <= 384 * 1024) {
+    std::string raw(srcSize, '\0');
+    if (src.read(&raw[0], srcSize) == static_cast<int>(srcSize)) {
+      const std::string utf8 = tempad::cjk::decodeToUtf8(raw);
+      ok = TxtToHtml::stream(filepath, utf8, out);
+    }
+  } else {
+    ok = TxtToHtml::stream(
+        filepath, &src, [](void* ctx, uint8_t* buf, size_t size) { return static_cast<HalFile*>(ctx)->read(buf, size); },
+        out);
+  }
 
   LOG_DBG("TXT", "Converted TXT/MD to HTML in %lu ms (%zu bytes in)", millis() - t0, srcSize);
   return ok;

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "TemPadCjkText.h"
 #include "TemPadState.h"
 #include "activities/reader/EpubReaderUtils.h"
 #include "rsvp/Timeline.h"
@@ -86,6 +87,7 @@ int BookSource::chapterStart(int chapter) const {
 bool BookSource::loadTxt() {
   std::string text;
   if (!readCapped(path_, text, 192 * 1024)) return false;
+  text = cjk::decodeToUtf8(text);
   title_ = path_;
   const auto slash = title_.find_last_of('/');
   if (slash != std::string::npos) title_ = title_.substr(slash + 1);

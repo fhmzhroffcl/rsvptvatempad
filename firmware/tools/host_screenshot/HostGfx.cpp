@@ -1,4 +1,6 @@
 #include "GfxRenderer.h"
+#include "HostCjkGlyphs.h"
+#include "fontIds.h"
 
 #include <Utf8.h>
 
@@ -107,12 +109,51 @@ void GfxRenderer::drawGlyph(const EpdFont& face, const EpdGlyph& glyph, int base
   }
 }
 
+namespace {
+const HostCjkGlyph* hostCjk(uint32_t cp, int size) {
+  const HostCjkGlyph* best = nullptr;
+  for (int i = 0; i < kHostCjkGlyphCount; ++i) {
+    if (kHostCjkGlyphs[i].cp != cp) continue;
+    if (kHostCjkGlyphs[i].size == size) return &kHostCjkGlyphs[i];
+    if (!best) best = &kHostCjkGlyphs[i];
+  }
+  return best;
+}
+
+int hostCjkSize(int fontId) {
+  if (fontId == UI_12_FONT_ID) return 12;
+  if (fontId == UI_10_FONT_ID) return 10;
+  return 10;
+}
+}  // namespace
+
 int GfxRenderer::getTextWidth(int fontId, const char* text, EpdFontFamily::Style style) const {
   const EpdFontFamily* family = font(fontId);
   if (!family || !text) return 0;
-  int w = 0, h = 0;
-  family->getTextDimensions(text, &w, &h, style);
-  return w;
+  bool missing = false;
+  const auto* probe = reinterpret_cast<const uint8_t*>(text);
+  uint32_t probeCp;
+  while ((probeCp = utf8NextCodepoint(&probe))) {
+    if (!family->hasCodepoint(probeCp, style)) missing = true;
+  }
+  if (!missing) {
+    int w = 0, h = 0;
+    family->getTextDimensions(text, &w, &h, style);
+    return w;
+  }
+  int width = 0;
+  const auto* cursor = reinterpret_cast<const uint8_t*>(text);
+  uint32_t cp;
+  while ((cp = utf8NextCodepoint(&cursor))) {
+    EpdGlyph scratch;
+    if (family->hasCodepoint(cp, style) && family->getGlyph(cp, scratch, style, nullptr)) {
+      width += fp4::toPixel(scratch.advanceX);
+      continue;
+    }
+    const HostCjkGlyph* glyph = hostCjk(cp, hostCjkSize(fontId));
+    width += glyph ? glyph->adv : 8;
+  }
+  return width;
 }
 
 void GfxRenderer::drawText(int fontId, int x, int y, const char* text, bool black, EpdFontFamily::Style style) const {
@@ -133,8 +174,21 @@ void GfxRenderer::drawText(int fontId, int x, int y, const char* text, bool blac
   bool ink = false;
   while ((cp = utf8NextCodepoint(&cursorText))) {
     EpdGlyph scratch;
-    const EpdGlyph* glyph = family->getGlyph(cp, scratch, style, nullptr);
-    if (!glyph) continue;
+    const EpdGlyph* glyph = family->hasCodepoint(cp, style) ? family->getGlyph(cp, scratch, style, nullptr) : nullptr;
+    if (!glyph) {
+      const HostCjkGlyph* cjk = hostCjk(cp, hostCjkSize(fontId));
+      if (!cjk) continue;
+      for (int row = 0; row < cjk->h; ++row) {
+        for (int col = 0; col < cjk->w; ++col) {
+          const int bit = row * cjk->w + col;
+          const uint8_t packed = kHostCjkBits[cjk->off + (bit >> 3)];
+          if (packed & (0x80 >> (bit & 7))) drawPixel(cursor + cjk->left + col, baseline - cjk->top + row, black);
+        }
+      }
+      cursor += cjk->adv;
+      prevCp = 0;
+      continue;
+    }
     if (prevCp) cursor += fp4::toPixel(prevAdvance + family->getKerning(prevCp, cp, style));
     EpdFont face(const_cast<EpdFontData*>(data));
     drawGlyph(face, *glyph, cursor, baseline, black);

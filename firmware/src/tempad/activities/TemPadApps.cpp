@@ -16,6 +16,8 @@
 #include "activities/ActivityManager.h"
 #include "fontIds.h"
 #include "tempad/TemPadBrand.h"
+#include "tempad/TemPadCjkFont.h"
+#include "tempad/TemPadCjkText.h"
 #include "tempad/TemPadChrome.h"
 #include "tempad/TemPadL10n.h"
 #include "tempad/TemPadState.h"
@@ -70,6 +72,16 @@ void TemPadListActivity::loop() {
 void TemPadListActivity::render(RenderLock&&) {
   renderer.clearScreen();
   tempad::drawHeader(renderer, tempad::t(titleEn, titleBm));
+  bool sawCjk = false;
+  for (const auto& row : rows) {
+    if (tempad::cjk::containsCjk(row.c_str())) {
+      sawCjk = true;
+      tempad::preferCjkFallback(renderer, row.c_str());
+    }
+  }
+  if (sawCjk && !tempad::cjkPackReady()) {
+    renderer.drawText(SMALL_FONT_ID, 12, 48, tempad::cjkMissingMessage(), true);
+  }
   const int h = tempad::rowHeight(mappedInput);
   const int n = static_cast<int>(rows.size());
   int start = 0;

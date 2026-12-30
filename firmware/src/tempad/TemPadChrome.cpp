@@ -1,4 +1,5 @@
 #include "TemPadChrome.h"
+#include "TemPadCjkText.h"
 
 #include <GfxRenderer.h>
 #include <HalClock.h>
@@ -157,15 +158,24 @@ void drawWrapped(GfxRenderer& renderer, int fontId, int x, int y, int maxWidth, 
   while (*p && lines < maxLines) {
     int n = 0;
     int lastSpace = -1;
-    while (p[n] && n < static_cast<int>(sizeof(line) - 1)) {
-      line[n] = p[n];
-      line[n + 1] = 0;
+    int lastBreak = -1;
+    while (p[n] && n < static_cast<int>(sizeof(line) - 4)) {
+      const int step = cjk::utf8Len(static_cast<unsigned char>(p[n]));
+      if (n + step >= static_cast<int>(sizeof(line) - 1)) break;
+      for (int k = 0; k < step; ++k) line[n + k] = p[n + k];
+      line[n + step] = 0;
       if (renderer.getTextWidth(fontId, line) > maxWidth) break;
       if (p[n] == ' ') lastSpace = n;
-      n++;
+      const char* look = p + n;
+      const uint32_t cp = cjk::nextCodepoint(look);
+      const char* nextp = look;
+      const uint32_t nextCp = *nextp ? cjk::nextCodepoint(nextp) : 0;
+      if (cjk::isBreakableCjk(cp) && !cjk::noLineEnd(cp) && !cjk::noLineStart(nextCp)) lastBreak = n + step;
+      n += step;
     }
     if (p[n] && lastSpace > 0) n = lastSpace;
-    if (n <= 0) n = 1;
+    else if (p[n] && lastBreak > 0) n = lastBreak;
+    if (n <= 0) n = cjk::utf8Len(static_cast<unsigned char>(p[0]));
     std::memcpy(line, p, static_cast<size_t>(n));
     line[n] = 0;
     renderer.drawText(fontId, x, y + lines * lineH, line, black);

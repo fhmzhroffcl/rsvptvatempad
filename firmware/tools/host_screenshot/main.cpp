@@ -18,6 +18,13 @@
 #include "tempad/activities/TemPadHomeActivity.h"
 #include "tempad/activities/TemPadRsvpActivity.h"
 
+namespace tempad {
+bool loadCjkFallback(GfxRenderer&) { return true; }
+bool cjkPackReady() { return true; }
+const char* cjkMissingMessage() { return "CHINESE FONT PACK MISSING"; }
+void preferCjkFallback(GfxRenderer&, const char*) {}
+}  // namespace tempad
+
 namespace {
 EpdFont smallFont(&ubuntu_8_regular);
 EpdFontFamily smallFontFamily(8, &smallFont);
@@ -173,6 +180,29 @@ int main(int argc, char** argv) {
   tempad::state().lastWord = 2;
   tempad::state().wpm = 320;
   tempad::state().chunkMode = 1;
+
+  auto chinese = [&](int w, int h, const char* suffix) {
+    GfxRenderer renderer(w, h);
+    loadFonts(renderer);
+    MappedInputManager input;
+    RECENT_BOOKS.books = {
+        {"/books/daodejing.txt", "道德经", "老子", ""},
+        {"/books/analects.txt", "學而時習之", "孔子", ""},
+    };
+    TemPadBookPickerActivity library(renderer, input);
+    library.onEnter();
+    library.render(RenderLock{});
+    dump(renderer, out, (std::string("chinese-library") + suffix).c_str());
+    TemPadRsvpActivity rsvp(renderer, input, "/books/daodejing.txt");
+    rsvp.onEnter();
+    rsvp.render(RenderLock{});
+    dump(renderer, out, (std::string("chinese-rsvp") + suffix).c_str());
+    const char* chapters[] = {"道德经", "上善若水。", "學而時習之"};
+    tempad::drawReaderListChrome(renderer, "目录", chapters, 3, 0, "LEFT PREV   RIGHT NEXT");
+    dump(renderer, out, (std::string("chinese-chapters") + suffix).c_str());
+  };
+  chinese(480, 800, "-x4-480x800");
+  chinese(528, 792, "-x3-528x792");
 
   capture(480, 800, out, "-x4-480x800", false);
   capture(528, 792, out, "-x3-528x792", false);

@@ -5,6 +5,7 @@
 
 #include "Orp.h"
 #include "Timing.h"
+#include "tempad/TemPadCjkText.h"
 
 namespace tempad {
 namespace rsvp {
@@ -45,6 +46,38 @@ inline Chunk chunkAt(const std::vector<Token>& tokens, int wordIndex, int chunkM
   if (tokens.empty()) return Chunk{};
   const int i = std::max(0, std::min(static_cast<int>(tokens.size()) - 1, wordIndex));
   const Token& first = tokens[static_cast<size_t>(i)];
+  if (cjk::containsCjk(first.text.c_str())) {
+    // Chinese RSVP stays in short groups and stops at punctuation. No Latin phrase join.
+    int end = i;
+    std::string display = first.text;
+    int chars = 0;
+    const char* scan = first.text.c_str();
+    while (*scan) {
+      cjk::nextCodepoint(scan);
+      chars++;
+    }
+    while (end + 1 < static_cast<int>(tokens.size()) && chars < 4) {
+      const Token& next = tokens[static_cast<size_t>(end + 1)];
+      if (next.chapterIndex != first.chapterIndex || !cjk::containsCjk(next.text.c_str())) break;
+      if (cjk::isCjkPunctuation(cjk::nextCodepointPeek(next.text))) break;
+      display += next.text;
+      end++;
+      const char* more = next.text.c_str();
+      while (*more) {
+        cjk::nextCodepoint(more);
+        chars++;
+      }
+      if (next.sentenceEnd || next.paragraphEnd) break;
+    }
+    Chunk c;
+    c.display = display;
+    c.focalIndex = 0;
+    c.startWordIndex = first.wordIndex;
+    c.endWordIndex = tokens[static_cast<size_t>(end)].wordIndex;
+    c.paragraphEnd = tokens[static_cast<size_t>(end)].paragraphEnd;
+    c.sentenceEnd = tokens[static_cast<size_t>(end)].sentenceEnd;
+    return c;
+  }
   if (chunkMode <= 1 || first.sentenceEnd || first.paragraphEnd) return singleChunk(first);
 
   const bool phrase = chunkMode >= 5;
