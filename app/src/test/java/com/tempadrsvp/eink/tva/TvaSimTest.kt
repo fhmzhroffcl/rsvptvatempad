@@ -145,10 +145,6 @@ class TvaSimTest {
 
     @Test
     fun incursionClockPopsEveryTenSeconds() {
-        assertEquals(10_000L, IncursionClock.INTERVAL_MS)
-        assertFalse(IncursionClock.shouldPop(9_999L, alertShowing = false))
-        assertTrue(IncursionClock.shouldPop(10_000L, alertShowing = false))
-        assertFalse(IncursionClock.shouldPop(10_000L, alertShowing = true))
         val sim = TvaSimState()
         sim.popIncursion()
         assertTrue(sim.alertShowing)

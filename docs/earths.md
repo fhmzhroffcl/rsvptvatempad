@@ -1,6 +1,6 @@
 # Earth catalog sources
 
-TemPad RSVP v5.2.2 lists 52 sourced realities. MCU rows are marked SOURCE: MCU. Comics rows are marked SOURCE: COMICS. Unnumbered realities say UNNUMBERED. Status is the catalog status after Avengers: Doomsday (18 Dec 2026) for MCU rows, and the cited comics status for comics rows. A field prune can add a session PRUNED mark without changing the catalog status.
+TemPad RSVP v5.2.3 lists 52 sourced realities. Each Archive row opens a TVA case file with a readable event summary. MCU rows are marked SOURCE: MCU. Comics rows are marked SOURCE: COMICS. Unnumbered realities say UNNUMBERED. Status is the catalog status after Avengers: Doomsday (18 Dec 2026) for MCU rows, and the cited comics status for comics rows. A field prune can add a session PRUNED mark without changing the catalog status.
 
 Doomsday spoilers used below: Wikipedia plot says only Earth-10005, Earth-828, and Earth-616 remain; Earth-1127 is destroyed by the antimatter bomb; Doom destroys Earth-10005; Earth-616 and Earth-828 collide; Doom builds Battleworld. MCU worlds that the plot does not keep among those three are filed DESTROYED from that collapse, and the note says so when the film does not name that Earth.
 

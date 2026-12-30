@@ -4,6 +4,7 @@ import android.app.Application
 import android.view.MotionEvent
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
+import com.tempadrsvp.eink.parse.BookDocument
 import com.tempadrsvp.eink.tva.TvaScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,11 +20,7 @@ class TvaInteractionTest {
     fun alertTapAndConfirmOpenTheCollisionView() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val sim = TvaSimView(context)
-        sim.bind(object : TvaSimView.Host {
-            override fun onCloseSim() {}
-            override fun onOpenGuidebookRsvp() {}
-            override fun onSimChanged() {}
-        })
+        sim.bind(host())
         sim.show(Palette.LIGHT)
         val monitor = sim.root.getChildAt(0)
         monitor.measure(
@@ -49,17 +46,20 @@ class TvaInteractionTest {
     fun archiveListsLostEarthsAndOpensAFile() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val sim = TvaSimView(context)
-        sim.bind(object : TvaSimView.Host {
-            override fun onCloseSim() {}
-            override fun onOpenGuidebookRsvp() {}
-            override fun onSimChanged() {}
-        })
+        sim.bind(host())
         sim.show(Palette.LIGHT)
         sim.state.openArchive()
         assertTrue(sim.state.prunedCount() > 0)
         sim.state.openDetail()
         assertEquals(TvaScreen.DETAIL, sim.state.screen)
         assertTrue(sim.state.selected().citeUrl.startsWith("https://"))
+    }
+
+    private fun host() = object : TvaSimView.Host {
+        override fun onCloseSim() {}
+        override fun onOpenGuidebookRsvp() {}
+        override fun onOpenCaseRsvp(document: BookDocument) {}
+        override fun onSimChanged() {}
     }
 
     private fun tap(view: View, x: Float, y: Float) {

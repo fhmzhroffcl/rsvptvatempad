@@ -3,164 +3,211 @@ package com.tempadrsvp.eink.cover
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
-import com.tempadrsvp.eink.parse.EpubParser
-import com.tempadrsvp.eink.parse.SourceType
 import com.tempadrsvp.eink.storage.ShelfBook
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
-object CoverCache {
-    private const val COVER_W = 120
-    private const val COVER_H = 168
+data class CoverMeta(
+    val source: String,
+    val candidateIndex: Int,
+    val style: String,
+    val pendingOnline: Boolean,
+    val keepOriginal: Boolean = false
+)
 
-    fun coverFile(context: Context, book: ShelfBook): File {
-        val dir = File(context.cacheDir, "covers").apply { mkdirs() }
-        val key = (book.path + ":" + book.modified).hashCode().toUInt().toString(16)
-        return File(dir, "$key.png")
+/**
+ * App-storage cover cache keyed by book hash, mtime, style, and candidate.
+ */
+class CoverCache(
+    private val context: Context,
+    private val lookup: CoverLookup = CoverLookup(UrlCoverHttp())
+) {
+    fun dir(): File = File(context.filesDir, "tva-covers").apply { mkdirs() }
+
+    fun key(book: ShelfBook, style: CoverStyle, candidate: Int, embedded: Boolean): String {
+        val raw = "${book.path}|${book.modified}|${book.sizeBytes}|${style.name}|$candidate|$embedded"
+        val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
-    fun loadOrCreate(context: Context, book: ShelfBook): Bitmap {
-        val cached = coverFile(context, book)
-        if (cached.exists() && cached.length() > 32) {
-            BitmapFactory.decodeFile(cached.absolutePath)?.let { return it }
+    fun pngFile(book: ShelfBook, style: CoverStyle, candidate: Int, embedded: Boolean): File =
+        File(dir(), key(book, style, candidate, embedded) + ".png")
+
+    fun metaFile(book: ShelfBook): File = File(dir(), bookKey(book) + ".meta")
+
+    fun loadCached(book: ShelfBook, style: CoverStyle): Bitmap? {
+        val meta = readMeta(book) ?: return null
+        val held = meta.keepOriginal || CoverLookup.keepOriginalTitle(book.title)
+        if (!held && meta.style != style.name) return null
+        val file = if (held) {
+            pngFile(book, CoverStyle.parse(meta.style), meta.candidateIndex, true)
+        } else {
+            pngFile(book, style, meta.candidateIndex, meta.source == "embedded")
         }
-        val file = File(book.path)
-        val bmp = try {
-            when {
-                !file.isFile -> dossier(book)
-                book.sourceType == SourceType.EPUB -> epubCover(file) ?: dossier(book)
-                book.sourceType == SourceType.PDF -> pdfCover(file) ?: dossier(book)
-                else -> dossier(book)
-            }
-        } catch (_: Exception) {
-            dossier(book)
-        }
-        val mono = toMono(bmp)
-        try {
-            FileOutputStream(cached).use { mono.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        } catch (_: Exception) {
-        }
-        return mono
+        if (!file.exists() || file.length() < 32) return null
+        return BitmapFactory.decodeFile(file.absolutePath)
     }
 
-    fun dossier(book: ShelfBook): Bitmap {
-        val bmp = Bitmap.createBitmap(COVER_W, COVER_H, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawColor(Color.WHITE)
-        val stroke = Paint().apply {
-            color = Color.BLACK
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-        }
-        val fill = Paint().apply {
-            color = Color.BLACK
-            style = Paint.Style.FILL
-        }
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            typeface = Typeface.MONOSPACE
-            textAlign = Paint.Align.CENTER
-        }
-        c.drawRect(2f, 2f, COVER_W - 3f, COVER_H - 3f, stroke)
-        c.drawRect(6f, 6f, COVER_W - 7f, COVER_H - 7f, stroke)
-        // corner ticks
-        c.drawLine(6f, 6f, 18f, 6f, fill)
-        c.drawLine(6f, 6f, 6f, 18f, fill)
-        text.textSize = 11f
-        text.isFakeBoldText = true
-        c.drawText("TVA", COVER_W / 2f, 28f, text)
-        text.isFakeBoldText = false
-        text.textSize = 9f
-        c.drawText(book.format, COVER_W / 2f, 42f, text)
-        // dither band
-        for (y in 50 until 62) {
-            for (x in 10 until COVER_W - 10) {
-                if ((x + y) % 3 == 0) c.drawPoint(x.toFloat(), y.toFloat(), fill)
-            }
-        }
-        text.textSize = 10f
-        val title = book.title.uppercase()
-        val lines = wrap(title, 12)
-        var y = 82f
-        lines.take(5).forEach { line ->
-            c.drawText(line, COVER_W / 2f, y, text)
-            y += 14f
-        }
-        text.textSize = 8f
-        c.drawText("DOSSIER", COVER_W / 2f, COVER_H - 14f, text)
-        return bmp
+    fun readMeta(book: ShelfBook): CoverMeta? {
+        val file = metaFile(book)
+        if (!file.exists()) return null
+        val parts = file.readText().split('|')
+        if (parts.size < 4) return null
+        return CoverMeta(
+            parts[0],
+            parts[1].toIntOrNull() ?: 0,
+            parts[2],
+            parts[3] == "1",
+            parts.getOrNull(4) == "1"
+        )
     }
 
-    private fun epubCover(file: File): Bitmap? {
-        val bytes = EpubParser.extractCoverBytes(file) ?: return null
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-        return scale(decoded)
+    fun writeMeta(book: ShelfBook, meta: CoverMeta) {
+        metaFile(book).writeText(
+            "${meta.source}|${meta.candidateIndex}|${meta.style}|${if (meta.pendingOnline) 1 else 0}|${if (meta.keepOriginal) 1 else 0}"
+        )
     }
 
-    private fun pdfCover(file: File): Bitmap? {
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            PdfRenderer(pfd).use { renderer ->
-                if (renderer.pageCount <= 0) return null
-                renderer.openPage(0).use { page ->
-                    val bmp = Bitmap.createBitmap(
-                        COVER_W,
-                        COVER_H,
-                        Bitmap.Config.ARGB_8888
-                    )
-                    bmp.eraseColor(Color.WHITE)
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    return bmp
+    fun keepOriginal(book: ShelfBook): Boolean {
+        if (CoverLookup.keepOriginalTitle(book.title)) return true
+        return readMeta(book)?.keepOriginal == true
+    }
+
+    fun setKeepOriginal(book: ShelfBook, keep: Boolean) {
+        val meta = readMeta(book)
+        writeMeta(
+            book,
+            CoverMeta(
+                source = meta?.source ?: "embedded",
+                candidateIndex = meta?.candidateIndex ?: 0,
+                style = meta?.style ?: CoverStyle.DEFAULT.name,
+                pendingOnline = false,
+                keepOriginal = keep
+            )
+        )
+    }
+
+    fun generate(
+        book: ShelfBook,
+        style: CoverStyle,
+        stamp: CoverStamp,
+        wifi: Boolean,
+        candidateIndex: Int = 0,
+        forceEmbedded: Boolean = false,
+        keepOriginal: Boolean = keepOriginal(book)
+    ): Bitmap {
+        val identity = BookIdentityReader.read(book)
+        val fileNo = CoverFrame.fileNumber(book.path, book.modified, book.sizeBytes)
+        var source = "typographic"
+        var art: Bitmap? = null
+        var pending = false
+        var usedIndex = candidateIndex
+        val holdOriginal = keepOriginal || CoverLookup.keepOriginalTitle(book.title) || CoverLookup.keepOriginalTitle(identity.title)
+
+        if (holdOriginal) {
+            val extracted = CoverExtractor.extract(book)
+            art = extracted.bitmap
+            val framed = art ?: CoverFrame.wrap(
+                null,
+                identity.title.ifBlank { book.title },
+                identity.author.ifBlank { extracted.author },
+                fileNo,
+                stamp,
+                book.title.hashCode()
+            )
+            val out = pngFile(book, style, 0, true)
+            FileOutputStream(out).use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            writeMeta(book, CoverMeta(if (art != null) "embedded" else "typographic", 0, style.name, false, true))
+            return framed
+        }
+
+        if (!forceEmbedded) {
+            if (wifi) {
+                val candidates = lookup.candidates(identity)
+                if (candidates.isNotEmpty()) {
+                    usedIndex = candidateIndex.mod(candidates.size)
+                    val bytes = lookup.download(candidates[usedIndex])
+                    art = bytes?.let { CoverExtractor.decodeDownscaled(it) }
+                    if (art != null) source = candidates[usedIndex].source
                 }
+            } else {
+                pending = true
             }
         }
+
+        if (art == null) {
+            val extracted = CoverExtractor.extract(book)
+            art = extracted.bitmap
+            if (art != null) source = "embedded"
+        }
+
+        val processed = art?.let { processArt(it, style) }
+        val framed = CoverFrame.wrap(
+            processed,
+            identity.title.ifBlank { book.title },
+            identity.author,
+            fileNo,
+            stamp,
+            (book.title.hashCode())
+        )
+        val embedded = source == "embedded" || forceEmbedded
+        val out = pngFile(book, style, usedIndex, embedded)
+        FileOutputStream(out).use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        writeMeta(book, CoverMeta(source, usedIndex, style.name, pending && source != "openlibrary" && source != "google", false))
+        art?.recycle()
+        processed?.recycle()
+        return framed
     }
 
-    private fun scale(src: Bitmap): Bitmap {
-        return Bitmap.createScaledBitmap(src, COVER_W, COVER_H, true)
-    }
-
-    fun toMono(src: Bitmap): Bitmap {
+    fun processArt(src: Bitmap, style: CoverStyle): Bitmap {
         val w = src.width
         val h = src.height
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(w * h)
-        src.getPixels(pixels, 0, w, 0, 0, w, h)
-        for (i in pixels.indices) {
-            val p = pixels[i]
-            val r = (p shr 16) and 0xFF
-            val g = (p shr 8) and 0xFF
-            val b = p and 0xFF
-            val y = (r * 30 + g * 59 + b * 11) / 100
-            // Atkinson-like threshold with a light dither bias
-            val threshold = 128 + (((i % w) + (i / w)) % 3) * 8 - 8
-            pixels[i] = if (y < threshold) Color.BLACK else Color.WHITE
-        }
-        out.setPixels(pixels, 0, w, 0, 0, w, h)
-        return out
+        val argb = IntArray(w * h)
+        src.getPixels(argb, 0, w, 0, 0, w, h)
+        val gray = CoverProcessor.contrastBoost(CoverProcessor.autoLevels(CoverProcessor.grayscale(argb)))
+        val processed = CoverProcessor.process(gray, w, h, style)
+        val oneBit = style != CoverStyle.ORIGINAL
+        return CoverFrame.artFromGray(processed, w, h, oneBit)
     }
 
-    private fun wrap(text: String, width: Int): List<String> {
-        if (text.length <= width) return listOf(text)
-        val words = text.split(' ')
-        val lines = ArrayList<String>()
-        var cur = StringBuilder()
-        for (word in words) {
-            if (cur.isEmpty()) {
-                cur.append(word.take(width))
-            } else if (cur.length + 1 + word.length <= width) {
-                cur.append(' ').append(word)
-            } else {
-                lines.add(cur.toString())
-                cur = StringBuilder(word.take(width))
+    fun sweep(live: List<ShelfBook>) {
+        val keep = live.map { bookKey(it) }.toSet()
+        dir().listFiles()?.forEach { file ->
+            val stem = file.name.substringBefore('.')
+            val metaMatch = live.any { bookKey(it) == stem }
+            val pngMatch = live.any { book ->
+                CoverStyle.values().any { style ->
+                    (0..6).any { idx ->
+                        key(book, style, idx, true).startsWith(stem) || key(book, style, idx, false) == stem
+                    }
+                }
+            }
+            if (!metaMatch && !pngMatch && file.name.endsWith(".meta") && stem !in keep) {
+                file.delete()
             }
         }
-        if (cur.isNotEmpty()) lines.add(cur.toString())
-        return lines
+        // Drop pngs whose meta no longer matches a live book hash prefix by rewriting live set.
+        val livePrefixes = live.map { bookKey(it) }.toSet()
+        dir().listFiles()?.filter { it.name.endsWith(".meta") }?.forEach { meta ->
+            if (meta.name.substringBefore('.') !in livePrefixes) meta.delete()
+        }
+    }
+
+    fun clearAll() {
+        dir().listFiles()?.forEach { it.delete() }
+    }
+
+    fun export(book: ShelfBook, style: CoverStyle, destDir: File): File? {
+        val bmp = loadCached(book, style) ?: return null
+        destDir.mkdirs()
+        val dest = File(destDir, book.title.replace(Regex("[^A-Za-z0-9._-]+"), "_") + ".png")
+        FileOutputStream(dest).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return dest
+    }
+
+    private fun bookKey(book: ShelfBook): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest("${book.path}|${book.modified}|${book.sizeBytes}".toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }

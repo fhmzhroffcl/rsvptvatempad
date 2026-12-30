@@ -114,14 +114,51 @@ object EpubParser {
             val coverId = opf.select("metadata > meta").firstOrNull {
                 it.attr("name").equals("cover", true)
             }?.attr("content")
-            val coverItem = when {
+            val named = when {
                 !coverId.isNullOrBlank() -> manifest[coverId]
                 else -> manifest.values.firstOrNull { it.properties.split(' ').contains("cover-image") }
-                    ?: manifest.values.firstOrNull { it.mediaType.startsWith("image/") }
-            } ?: return null
-            val path = resolve(opfDir, coverItem.href)
-            return readZipBytes(zip, path)
+            }
+            if (named != null) {
+                readZipBytes(zip, resolve(opfDir, named.href))?.let { return it }
+            }
+            val spineFirst = opf.select("spine > itemref").map { it.attr("idref") }.firstOrNull { it.isNotBlank() }
+            val spineItem = spineFirst?.let { manifest[it] }
+            if (spineItem != null) {
+                val htmlPath = resolve(opfDir, spineItem.href)
+                val html = readZip(zip, htmlPath)
+                val src = html?.let { firstImageSrc(it) }
+                if (!src.isNullOrBlank()) {
+                    val imgDir = htmlPath.substringBeforeLast('/', missingDelimiterValue = "")
+                    readZipBytes(zip, resolve(imgDir, src))?.let { return it }
+                }
+            }
+            val fallback = manifest.values.firstOrNull { it.mediaType.startsWith("image/") } ?: return null
+            return readZipBytes(zip, resolve(opfDir, fallback.href))
         }
+    }
+
+    fun extractAuthor(file: File): String {
+        return try {
+            ZipFile(file).use { zip ->
+                val containerXml = readZip(zip, "META-INF/container.xml") ?: return ""
+                val opfPath = parseRootfile(containerXml) ?: return ""
+                val opfXml = readZip(zip, opfPath) ?: return ""
+                val opf = Jsoup.parse(opfXml, "", Parser.xmlParser())
+                opf.selectFirst("metadata > dc|creator, metadata > creator, creator")
+                    ?.text()
+                    ?.trim()
+                    .orEmpty()
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun firstImageSrc(html: String): String? {
+        val doc = Jsoup.parse(html)
+        val img = doc.selectFirst("img[src], image")
+        val src = img?.attr("src")?.ifBlank { img.attr("xlink:href") }?.ifBlank { img.attr("href") }
+        return src?.takeIf { it.isNotBlank() }
     }
 
     fun parse(stream: InputStream, cacheFile: File, id: String, fallbackTitle: String): BookDocument {

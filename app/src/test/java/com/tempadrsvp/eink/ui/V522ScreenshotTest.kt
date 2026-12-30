@@ -37,6 +37,7 @@ class V522ScreenshotTest {
         sim.bind(object : TvaSimView.Host {
             override fun onCloseSim() {}
             override fun onOpenGuidebookRsvp() {}
+            override fun onOpenCaseRsvp(document: com.tempadrsvp.eink.parse.BookDocument) {}
             override fun onSimChanged() {}
         })
         sim.show(Palette.LIGHT)

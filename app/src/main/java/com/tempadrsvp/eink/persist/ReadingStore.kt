@@ -45,7 +45,9 @@ data class AppSettings(
     val onboardingCompleted: Boolean = false,
     val reducedMotion: Boolean = false,
     val keyDebug: Boolean = false,
-    val prunedEarthIds: String = ""
+    val prunedEarthIds: String = "",
+    val incursionFreq: String = "CALM",
+    val coverStyle: String = "FS"
 )
 
 /**
@@ -80,7 +82,9 @@ class ReadingStore(private val kv: KeyValueStore) {
         onboardingCompleted = kv.getBoolean(KEY_ONBOARDING, false),
         reducedMotion = kv.getBoolean(KEY_REDUCED_MOTION, false),
         keyDebug = kv.getBoolean(KEY_KEY_DEBUG, false),
-        prunedEarthIds = kv.getString(KEY_PRUNED_EARTHS, "") ?: ""
+        prunedEarthIds = kv.getString(KEY_PRUNED_EARTHS, "") ?: "",
+        incursionFreq = kv.getString(KEY_INCURSION_FREQ, "CALM") ?: "CALM",
+        coverStyle = kv.getString(KEY_COVER_STYLE, "FS") ?: "FS"
     )
 
     fun saveSettings(settings: AppSettings) {
@@ -112,6 +116,8 @@ class ReadingStore(private val kv: KeyValueStore) {
         kv.putBoolean(KEY_REDUCED_MOTION, settings.reducedMotion)
         kv.putBoolean(KEY_KEY_DEBUG, settings.keyDebug)
         kv.putString(KEY_PRUNED_EARTHS, settings.prunedEarthIds)
+        kv.putString(KEY_INCURSION_FREQ, settings.incursionFreq)
+        kv.putString(KEY_COVER_STYLE, settings.coverStyle)
     }
 
     fun saveProgress(progress: ReadingProgress) {
@@ -334,6 +340,8 @@ class ReadingStore(private val kv: KeyValueStore) {
         const val KEY_REDUCED_MOTION = "reducedMotion"
         const val KEY_KEY_DEBUG = "keyDebug"
         const val KEY_PRUNED_EARTHS = "prunedEarthIds"
+        const val KEY_INCURSION_FREQ = "incursionFreq"
+        const val KEY_COVER_STYLE = "coverStyle"
         const val MAX_RECENTS = 12
         val AUTO_CLEAR_OPTIONS = RsvpOptions.AUTO_CLEAR
 
