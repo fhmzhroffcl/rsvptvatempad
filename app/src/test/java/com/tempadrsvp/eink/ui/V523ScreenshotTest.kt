@@ -49,7 +49,7 @@ class V523ScreenshotTest {
 
         sim.state.open(TvaScreen.CHRONO)
         sim.state.resetChrono()
-        repeat(90) { sim.state.tickMotion(IncursionFreq.CHAOS) }
+        repeat(48) { sim.state.tickMotion(IncursionFreq.CHAOS) }
         save(monitor, File(out, "v523-redline.png"), docs)
 
         sim.state.openTimeDoor()

@@ -124,6 +124,17 @@ class TvaSimView(private val context: Context) {
         root.visibility = View.GONE
     }
 
+    /** Stop the monitor clock while the activity is paused. TVA state stays open. */
+    fun pauseTicks() {
+        handler.removeCallbacks(tick)
+    }
+
+    fun resumeTicks() {
+        if (!visible) return
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
     fun rebuild() {
         canvasView.palette = palette
         canvasView.invalidate()
@@ -478,12 +489,12 @@ class TvaSimView(private val context: Context) {
             paint.textSize = 13f
             canvas.drawText("CASE FILE  ${state.selectedIndex + 1}/${state.earths.size}", 52f, 76f, paint)
             paint.typeface = Typeface.MONOSPACE
-            paint.textSize = 11f
-            val visible = 16
+            paint.textSize = 12f
+            val visible = 14
             val start = state.caseScroll.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
             lines.drop(start).take(visible).forEachIndexed { i, line ->
                 paint.typeface = if (i + start <= 1) Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) else Typeface.MONOSPACE
-                canvas.drawText(line.take(58), 52f, 96f + i * 14f, paint)
+                canvas.drawText(line.take(56), 52f, 96f + i * 16f, paint)
             }
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             paint.textSize = 11f

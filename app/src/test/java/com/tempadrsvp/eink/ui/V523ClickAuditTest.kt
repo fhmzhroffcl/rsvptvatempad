@@ -263,6 +263,86 @@ class V523ClickAuditTest {
         assertTrue(action.isNotBlank())
     }
 
+    @Test
+    fun chronoPruneTimeDoorTravelAndCaseButtonsFire() {
+        val sim = sim()
+        val monitor = layout(sim)
+        sim.state.setFilter(EarthFilter.MCU)
+        val active = sim.state.earths.first { !it.sacred && !it.lost() }
+        sim.state.selectId(active.id)
+        sim.state.open(TvaScreen.CHRONO)
+        sim.state.resetChrono()
+        repeat(220) { sim.state.tickMotion(com.tempadrsvp.eink.tva.IncursionFreq.CHAOS) }
+        assertTrue(sim.state.pruneNow)
+        tap(monitor, 80f, 450f)
+        assertTrue(sim.state.isPruned(active.id))
+
+        sim.state.setFilter(EarthFilter.MCU)
+        sim.state.openTimeDoor()
+        sim.state.skipDoorToGrown()
+        val scene = com.tempadrsvp.eink.tva.TimeDoorLayout.build(
+            800f,
+            480f,
+            statusOf = { id -> sim.state.statusOf(com.tempadrsvp.eink.tva.EarthCatalog.byId(id)) },
+            date2012 = "2012",
+            date2022 = "2022",
+            date2026 = "2026",
+            earthIds = sim.state.earths.map { it.id }
+        )
+        val other = scene.branches.first { it.earthId != sim.state.selected().id }
+        val tip = other.points.first { it.y < 350f }
+        tap(monitor, tip.x, tip.y)
+        assertEquals(other.earthId, sim.state.selected().id)
+        tap(monitor, tip.x, tip.y)
+        assertTrue(sim.state.doorPhase.name == "TRAVEL" || sim.state.screen == TvaScreen.MONITOR)
+
+        var opened = ""
+        sim.bind(object : TvaSimView.Host {
+            override fun onCloseSim() {}
+            override fun onOpenGuidebookRsvp() {}
+            override fun onOpenCaseRsvp(document: BookDocument) { opened = document.id }
+            override fun onSimChanged() {}
+        })
+        sim.state.openArchive()
+        sim.state.openDetail()
+        tap(monitor, 400f, 450f)
+        assertTrue(opened.startsWith("case:"))
+        opened = ""
+        tap(monitor, 700f, 450f)
+        assertEquals("case:archive-all", opened)
+
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        var freq = "CALM"
+        val panel = SettingsPanel(context)
+        panel.bind(object : SettingsPanel.Host {
+            override fun currentSettings() = com.tempadrsvp.eink.persist.AppSettings(incursionFreq = freq)
+            override fun applySettings(settings: com.tempadrsvp.eink.persist.AppSettings) { freq = settings.incursionFreq }
+            override fun booksFolderLabel() = "/Books"
+            override fun onGrantStorage() {}
+            override fun onCloseSettings() {}
+            override fun onRunOnboarding() {}
+            override fun onToggleLanguage() {}
+            override fun onRegenerateCovers() {}
+            override fun onExportCovers() {}
+        })
+        panel.show(Palette.LIGHT)
+        layoutView(panel.root)
+        val button = findText(panel.root, "CALM")
+        assertTrue(button != null)
+        button!!.performClick()
+        assertEquals("NORMAL", freq)
+    }
+
+    private fun findText(view: View, label: String): android.widget.TextView? {
+        if (view is android.widget.TextView && view.text?.toString() == label) return view
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findText(view.getChildAt(i), label)?.let { return it }
+            }
+        }
+        return null
+    }
+
     private fun sim(): TvaSimView {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val sim = TvaSimView(context)

@@ -202,6 +202,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         hadStoragePermission = granted
         if (screen == Screen.BROWSE) browser.directory = browseDir
         if (screen == Screen.ONBOARD) onboarding.refreshStorage()
+        if (screen == Screen.TVA) tvaSim.resumeTicks()
         updateGrantButton()
     }
 
@@ -211,6 +212,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         persistProgress()
         persistSettings()
         booksObserver?.stopWatching()
+        if (::tvaSim.isInitialized) tvaSim.pauseTicks()
     }
 
     override fun onDestroy() {
