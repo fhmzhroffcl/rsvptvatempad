@@ -173,8 +173,9 @@ void drawWrapped(GfxRenderer& renderer, int fontId, int x, int y, int maxWidth, 
       if (cjk::isBreakableCjk(cp) && !cjk::noLineEnd(cp) && !cjk::noLineStart(nextCp)) lastBreak = n + step;
       n += step;
     }
-    if (p[n] && lastSpace > 0) n = lastSpace;
-    else if (p[n] && lastBreak > 0) n = lastBreak;
+    int breakAt = lastSpace;
+    if (lastBreak > breakAt) breakAt = lastBreak;
+    if (p[n] && breakAt > 0) n = breakAt;
     if (n <= 0) n = cjk::utf8Len(static_cast<unsigned char>(p[0]));
     std::memcpy(line, p, static_cast<size_t>(n));
     line[n] = 0;

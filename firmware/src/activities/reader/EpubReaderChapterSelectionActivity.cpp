@@ -9,6 +9,7 @@
 #include "MappedInputManager.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
+#include "tempad/TemPadCjkFont.h"
 
 namespace fui = freeink::ui;
 
@@ -21,6 +22,7 @@ EpubReaderChapterSelectionActivity::EpubReaderChapterSelectionActivity(GfxRender
       currentTocIndex(currentTocIndex) {}
 
 void EpubReaderChapterSelectionActivity::onEnter() {
+  tempad::ensureCjkFonts(renderer);
   UiListActivity::onEnter();
 
   // The reader underneath pins its page-render glyph arenas while this

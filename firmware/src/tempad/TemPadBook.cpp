@@ -87,7 +87,16 @@ int BookSource::chapterStart(int chapter) const {
 bool BookSource::loadTxt() {
   std::string text;
   if (!readCapped(path_, text, 192 * 1024)) return false;
-  text = cjk::decodeToUtf8(text);
+  const auto encoding = cjk::sniffEncoding(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+  text.resize(cjk::trimIncompleteTail(text, encoding));
+  if (encoding != cjk::TextEncoding::Utf8) {
+    std::string decoded;
+    std::string carry;
+    cjk::decodeChunk(encoding, reinterpret_cast<const uint8_t*>(text.data()), text.size(), carry, decoded, true);
+    text.swap(decoded);
+  } else if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) {
+    text.erase(0, 3);
+  }
   title_ = path_;
   const auto slash = title_.find_last_of('/');
   if (slash != std::string::npos) title_ = title_.substr(slash + 1);

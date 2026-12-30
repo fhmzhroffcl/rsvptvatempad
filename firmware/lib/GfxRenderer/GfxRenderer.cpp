@@ -403,6 +403,10 @@ void GfxRenderer::ensureSdGlyphsResident(const int fontId, const char* text, con
                                          const bool metadataOnly) const {
   const auto sdIt = sdCardFonts_.find(fontId);
   if (sdIt == sdCardFonts_.end()) {
+    // Per-glyph fallback keeps the primary font id, so prewarm the SD face
+    // that actually supplies the missing glyphs.
+    const auto fb = glyphFallbackIds_.find(fontId);
+    if (fb != glyphFallbackIds_.end()) ensureSdGlyphsResident(fb->second, text, style, metadataOnly);
     return;
   }
   // SUP/SUB bits don't select a distinct .cpfont style bitstream — mask to the

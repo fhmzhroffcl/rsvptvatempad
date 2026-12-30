@@ -1,5 +1,5 @@
 #include "GfxRenderer.h"
-#include "HostCjkGlyphs.h"
+#include "SdCardFont.h"
 #include "fontIds.h"
 
 #include <Utf8.h>
@@ -110,20 +110,34 @@ void GfxRenderer::drawGlyph(const EpdFont& face, const EpdGlyph& glyph, int base
 }
 
 namespace {
-const HostCjkGlyph* hostCjk(uint32_t cp, int size) {
-  const HostCjkGlyph* best = nullptr;
-  for (int i = 0; i < kHostCjkGlyphCount; ++i) {
-    if (kHostCjkGlyphs[i].cp != cp) continue;
-    if (kHostCjkGlyphs[i].size == size) return &kHostCjkGlyphs[i];
-    if (!best) best = &kHostCjkGlyphs[i];
-  }
-  return best;
+SdCardFont gCjk[4];
+bool gCjkLoaded[4] = {};
+const uint8_t kCjkSizes[4] = {10, 12, 16, 18};
+
+int cjkSlot(int fontId) {
+  if (fontId == UI_12_FONT_ID || fontId == NOTOSANS_12_FONT_ID) return 1;
+  if (fontId == NOTOSANS_16_FONT_ID) return 2;
+  if (fontId == NOTOSANS_18_FONT_ID) return 3;
+  return 0;
 }
 
-int hostCjkSize(int fontId) {
-  if (fontId == UI_12_FONT_ID) return 12;
-  if (fontId == UI_10_FONT_ID) return 10;
-  return 10;
+SdCardFont* cjkFont(int fontId) {
+  const int slot = cjkSlot(fontId);
+  if (!gCjkLoaded[slot]) {
+    char path[80];
+    std::snprintf(path, sizeof(path), "/fonts/NotoSansCJK/NotoSansCJK_%u.cpfont", kCjkSizes[slot]);
+    gCjkLoaded[slot] = gCjk[slot].load(path);
+  }
+  return gCjkLoaded[slot] ? &gCjk[slot] : nullptr;
+}
+
+const EpdGlyph* cjkGlyph(int fontId, uint32_t cp, EpdFontFamily::Style style, EpdGlyph& scratch, EpdFont*& face) {
+  SdCardFont* font = cjkFont(fontId);
+  if (!font) return nullptr;
+  const uint8_t styleIdx = (style & EpdFontFamily::BOLD) ? 1 : 0;
+  face = font->getEpdFont(font->getEpdFont(styleIdx) ? styleIdx : 0);
+  if (!face) return nullptr;
+  return face->getGlyph(cp, scratch);
 }
 }  // namespace
 
@@ -141,6 +155,7 @@ int GfxRenderer::getTextWidth(int fontId, const char* text, EpdFontFamily::Style
     family->getTextDimensions(text, &w, &h, style);
     return w;
   }
+  if (SdCardFont* cjk = cjkFont(fontId)) cjk->prewarm(text, 0x03, true, false);
   int width = 0;
   const auto* cursor = reinterpret_cast<const uint8_t*>(text);
   uint32_t cp;
@@ -150,8 +165,9 @@ int GfxRenderer::getTextWidth(int fontId, const char* text, EpdFontFamily::Style
       width += fp4::toPixel(scratch.advanceX);
       continue;
     }
-    const HostCjkGlyph* glyph = hostCjk(cp, hostCjkSize(fontId));
-    width += glyph ? glyph->adv : 8;
+    EpdFont* face = nullptr;
+    const EpdGlyph* glyph = cjkGlyph(fontId, cp, style, scratch, face);
+    width += glyph ? fp4::toPixel(glyph->advanceX) : 8;
   }
   return width;
 }
@@ -176,16 +192,13 @@ void GfxRenderer::drawText(int fontId, int x, int y, const char* text, bool blac
     EpdGlyph scratch;
     const EpdGlyph* glyph = family->hasCodepoint(cp, style) ? family->getGlyph(cp, scratch, style, nullptr) : nullptr;
     if (!glyph) {
-      const HostCjkGlyph* cjk = hostCjk(cp, hostCjkSize(fontId));
-      if (!cjk) continue;
-      for (int row = 0; row < cjk->h; ++row) {
-        for (int col = 0; col < cjk->w; ++col) {
-          const int bit = row * cjk->w + col;
-          const uint8_t packed = kHostCjkBits[cjk->off + (bit >> 3)];
-          if (packed & (0x80 >> (bit & 7))) drawPixel(cursor + cjk->left + col, baseline - cjk->top + row, black);
-        }
-      }
-      cursor += cjk->adv;
+      if (SdCardFont* cjk = cjkFont(fontId)) cjk->prewarm(text, 0x03, false, false);
+      EpdFont* face = nullptr;
+      EpdGlyph cjkScratch;
+      const EpdGlyph* cjkGlyphPtr = cjkGlyph(fontId, cp, style, cjkScratch, face);
+      if (!cjkGlyphPtr || !face) continue;
+      drawGlyph(*face, *cjkGlyphPtr, cursor, baseline, black);
+      cursor += fp4::toPixel(cjkGlyphPtr->advanceX);
       prevCp = 0;
       continue;
     }

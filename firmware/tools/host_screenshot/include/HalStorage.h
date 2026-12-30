@@ -23,7 +23,12 @@ class HalFile {
   HalFile(const HalFile&) = delete;
   HalFile& operator=(const HalFile&) = delete;
   size_t size();
+  size_t fileSize() { return size(); }
   int read(void* buf, size_t count);
+  bool seek(size_t pos);
+  bool seekSet(size_t pos) { return seek(pos); }
+  bool seekCur(int64_t offset);
+  size_t position() const;
   bool close();
 };
 

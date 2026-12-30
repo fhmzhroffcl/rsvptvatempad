@@ -12,11 +12,18 @@ g++ -std=c++20 -O2 -Wall \
   -I "$FW/lib" \
   -I "$FW/lib/EpdFont" \
   -I "$FW/lib/Utf8" \
+  -I "$FW/lib/Memory" \
+  -I "$FW/lib/OtShaper" \
+  -I "$FW/freeink-sdk/libs/font/FreeInkFont/include" \
   "$HOST/main.cpp" \
   "$HOST/HostGfx.cpp" \
   "$HOST/HostStorage.cpp" \
   "$FW/lib/EpdFont/EpdFont.cpp" \
   "$FW/lib/EpdFont/EpdFontFamily.cpp" \
+  "$FW/lib/EpdFont/SdCardFont.cpp" \
+  "$FW/lib/EpdFont/ComplexShaper.cpp" \
+  "$FW/lib/EpdFont/FlashBlobCache.cpp" \
+  "$FW"/lib/OtShaper/*.cpp \
   "$FW/lib/Utf8/Utf8.cpp" \
   "$FW/src/tempad/TemPadBrand.cpp" \
   "$FW/src/tempad/TemPadChrome.cpp" \

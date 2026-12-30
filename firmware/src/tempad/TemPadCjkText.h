@@ -374,6 +374,161 @@ inline uint32_t decodeGbkPair(unsigned char lead, unsigned char trail) {
   return kGbkTable[lead - 0x81][trail - 0x40];
 }
 
+enum class TextEncoding { Utf8, Gb18030, Windows1252 };
+
+inline bool validUtf8Prefix(const uint8_t* data, size_t n, bool allowTruncatedTail) {
+  size_t i = 0;
+  if (n >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) i = 3;
+  while (i < n) {
+    if (data[i] < 0x80) {
+      i++;
+      continue;
+    }
+    const int len = utf8Len(data[i]);
+    if (len == 1) return false;
+    if (i + static_cast<size_t>(len) > n) return allowTruncatedTail;
+    uint32_t cp = len == 2 ? (data[i] & 0x1F) : len == 3 ? (data[i] & 0x0F) : (data[i] & 0x07);
+    for (int k = 1; k < len; ++k) {
+      if ((data[i + k] & 0xC0) != 0x80) return false;
+      cp = (cp << 6) | (data[i + k] & 0x3F);
+    }
+    const uint32_t min = len == 2 ? 0x80 : len == 3 ? 0x800 : 0x10000;
+    if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
+    i += static_cast<size_t>(len);
+  }
+  return true;
+}
+
+inline TextEncoding sniffEncoding(const uint8_t* data, size_t n) {
+  if (validUtf8Prefix(data, n, true)) return TextEncoding::Utf8;
+  int cjkPairs = 0;
+  int bad = 0;
+  int win1252 = 0;
+  for (size_t i = 0; i < n;) {
+    const uint8_t b = data[i];
+    if (b < 0x80) {
+      i++;
+      continue;
+    }
+    if (b >= 0x80 && b <= 0x9F) win1252++;
+    if (i + 3 < n) {
+      const uint32_t cp4 = gb18030Four(b, data[i + 1], data[i + 2], data[i + 3]);
+      if (cp4) {
+        if (isCjkCodepoint(cp4)) cjkPairs++;
+        i += 4;
+        continue;
+      }
+    }
+    if (i + 1 < n) {
+      const uint32_t cp = decodeGbkPair(b, data[i + 1]);
+      if (cp) {
+        if (isCjkCodepoint(cp)) cjkPairs++;
+        i += 2;
+        continue;
+      }
+    }
+    bad++;
+    i++;
+  }
+  // Windows-1252 English uses 0x80-0x9F. GBK never uses 0x80 as a lead or trail.
+  if (cjkPairs >= 2 && cjkPairs > bad && win1252 == 0) return TextEncoding::Gb18030;
+  return TextEncoding::Windows1252;
+}
+
+inline uint32_t windows1252(uint8_t b) {
+  static const uint16_t kMap[32] = {0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+                                    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+                                    0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+                                    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178};
+  if (b < 0x80) return b;
+  if (b < 0xA0) return kMap[b - 0x80];
+  return b;
+}
+
+// Decode one chunk. `carry` holds an incomplete trailing sequence from the previous chunk.
+inline void decodeChunk(TextEncoding enc, const uint8_t* data, size_t n, std::string& carry, std::string& out, bool last) {
+  std::string buf = carry;
+  buf.append(reinterpret_cast<const char*>(data), n);
+  carry.clear();
+  if (enc == TextEncoding::Utf8) {
+    size_t keep = buf.size();
+    if (!last && keep > 0) {
+      size_t i = keep;
+      while (i > 0 && (static_cast<unsigned char>(buf[i - 1]) & 0xC0) == 0x80) i--;
+      if (i > 0) {
+        const int need = utf8Len(static_cast<unsigned char>(buf[i - 1]));
+        if (need > 1 && keep - (i - 1) < static_cast<size_t>(need)) keep = i - 1;
+      }
+    }
+    out.append(buf, 0, keep);
+    carry.assign(buf, keep, std::string::npos);
+    return;
+  }
+  size_t i = 0;
+  while (i < buf.size()) {
+    const uint8_t b = static_cast<uint8_t>(buf[i]);
+    if (enc == TextEncoding::Windows1252) {
+      appendUtf8(out, windows1252(b));
+      i++;
+      continue;
+    }
+    if (b < 0x80) {
+      out.push_back(static_cast<char>(b));
+      i++;
+      continue;
+    }
+    if (!last && i + 1 >= buf.size()) break;
+    if (i + 3 < buf.size() || (last && i + 3 < buf.size())) {
+      const uint32_t cp4 = (i + 3 < buf.size())
+                               ? gb18030Four(b, static_cast<uint8_t>(buf[i + 1]), static_cast<uint8_t>(buf[i + 2]),
+                                             static_cast<uint8_t>(buf[i + 3]))
+                               : 0;
+      if (cp4) {
+        appendUtf8(out, cp4);
+        i += 4;
+        continue;
+      }
+    } else if (!last && b >= 0x81) {
+      break;
+    }
+    if (i + 1 < buf.size()) {
+      const uint32_t cp = decodeGbkPair(b, static_cast<uint8_t>(buf[i + 1]));
+      if (cp) {
+        appendUtf8(out, cp);
+        i += 2;
+        continue;
+      }
+    } else if (!last) {
+      break;
+    }
+    appendUtf8(out, 0xFFFD);
+    i++;
+  }
+  if (i < buf.size()) carry.assign(buf, i, std::string::npos);
+}
+
+inline size_t trimIncompleteTail(const std::string& text, TextEncoding enc) {
+  if (text.empty()) return 0;
+  if (enc == TextEncoding::Utf8) {
+    size_t i = text.size();
+    size_t cont = 0;
+    while (i > 0 && (static_cast<unsigned char>(text[i - 1]) & 0xC0) == 0x80) {
+      i--;
+      cont++;
+    }
+    if (i == 0) return 0;
+    const unsigned char lead = static_cast<unsigned char>(text[i - 1]);
+    const int need = utf8Len(lead);
+    if (need > 1 && cont + 1 < static_cast<size_t>(need)) return i - 1;
+    return text.size();
+  }
+  if (enc == TextEncoding::Gb18030) {
+    const unsigned char last = static_cast<unsigned char>(text.back());
+    if (last >= 0x81) return text.size() - 1;
+  }
+  return text.size();
+}
+
 // Decode UTF-8, GBK, or GB18030 into UTF-8. Valid UTF-8 is returned unchanged.
 inline std::string decodeToUtf8(const std::string& input) {
   if (input.size() >= 3 && static_cast<unsigned char>(input[0]) == 0xEF &&

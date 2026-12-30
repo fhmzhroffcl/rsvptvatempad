@@ -7,84 +7,117 @@
 
 #include <cstdio>
 
-#include "TemPadCjkText.h"
+#include "CrossPointSettings.h"
 #include "fontIds.h"
 
 namespace tempad {
 namespace {
 
-constexpr int kScIds[4] = {0x434A4301, 0x434A4302, 0x434A4303, 0x434A4304};
-constexpr int kTcIds[4] = {0x434A4401, 0x434A4402, 0x434A4403, 0x434A4404};
-constexpr uint8_t kSizes[4] = {8, 10, 12, 16};
+constexpr int kSlotCount = 6;
+constexpr uint8_t kSizes[kSlotCount] = {8, 10, 12, 14, 16, 18};
+constexpr int kFontIds[kSlotCount] = {0x434A4B01, 0x434A4B02, 0x434A4B03, 0x434A4B04, 0x434A4B05, 0x434A4B06};
 
-SdCardFont gSc[4];
-SdCardFont gTc[4];
-bool gReady = false;
-bool gTried = false;
+SdCardFont gFonts[kSlotCount];
+bool gLoaded[kSlotCount] = {};
+bool gPresent = false;
+bool gProbed = false;
+int gResident = 0;
 
-bool loadOne(SdCardFont& font, const char* family, uint8_t size) {
-  char path[96];
-  std::snprintf(path, sizeof(path), "/fonts/%s/%s_%u.cpfont", family, family, size);
-  if (Storage.exists(path) && font.load(path)) return true;
-  std::snprintf(path, sizeof(path), "/.fonts/%s/%s_%u.cpfont", family, family, size);
-  return Storage.exists(path) && font.load(path);
+int slotFor(uint8_t size) {
+  for (int i = 0; i < kSlotCount; ++i) {
+    if (kSizes[i] == size) return i;
+  }
+  return 2;
 }
 
-void attach(GfxRenderer& renderer, int primaryId, SdCardFont& font, int fontId, uint8_t size) {
-  if (!font.getEpdFont(0)) return;
-  if (renderer.getFontMap().count(fontId) == 0) {
-    EpdFontFamily family(size, font.getEpdFont(0));
-    renderer.registerSdCardFont(fontId, &font);
-    renderer.insertFont(fontId, family);
+bool findPack(char* path, size_t pathLen, uint8_t size) {
+  std::snprintf(path, pathLen, "/fonts/NotoSansCJK/NotoSansCJK_%u.cpfont", size);
+  if (Storage.exists(path)) return true;
+  std::snprintf(path, pathLen, "/.fonts/NotoSansCJK/NotoSansCJK_%u.cpfont", size);
+  return Storage.exists(path);
+}
+
+void unloadSlot(GfxRenderer& renderer, int slot) {
+  if (!gLoaded[slot]) return;
+  renderer.removeFont(kFontIds[slot]);
+  gLoaded[slot] = false;
+  gResident--;
+}
+
+bool loadSlot(GfxRenderer& renderer, int slot) {
+  if (gLoaded[slot]) return true;
+  if (gResident >= 4) {
+    // Keep the set small: drop the oldest non-requested slot.
+    for (int i = 0; i < kSlotCount; ++i) {
+      if (gLoaded[i] && i != slot) {
+        unloadSlot(renderer, i);
+        break;
+      }
+    }
   }
-  renderer.setGlyphFallbackFont(primaryId, fontId);
+  char path[96];
+  if (!findPack(path, sizeof(path), kSizes[slot])) return false;
+  if (!gFonts[slot].load(path)) return false;
+  EpdFont* regular = gFonts[slot].getEpdFont(0);
+  if (!regular) return false;
+  EpdFont* bold = gFonts[slot].getEpdFont(1);
+  EpdFontFamily family(kSizes[slot], regular, bold ? bold : regular);
+  renderer.registerSdCardFont(kFontIds[slot], &gFonts[slot]);
+  renderer.insertFont(kFontIds[slot], family);
+  gLoaded[slot] = true;
+  gResident++;
+  return true;
+}
+
+void attachSize(GfxRenderer& renderer, int primaryId, uint8_t size) {
+  const int slot = slotFor(size);
+  if (!loadSlot(renderer, slot)) return;
+  renderer.setGlyphFallbackFont(primaryId, kFontIds[slot]);
 }
 
 }  // namespace
 
-bool loadCjkFallback(GfxRenderer& renderer) {
-  if (gTried) return gReady;
-  gTried = true;
-  int loaded = 0;
-  for (int i = 0; i < 4; ++i) {
-    if (loadOne(gSc[i], "NotoSansSC", kSizes[i])) loaded++;
-    if (loadOne(gTc[i], "NotoSansTC", kSizes[i])) loaded++;
-  }
-  if (loaded == 0) return false;
+bool probeCjkPack() {
+  if (gProbed) return gPresent;
+  gProbed = true;
+  char path[96];
+  gPresent = findPack(path, sizeof(path), 12) || findPack(path, sizeof(path), 16);
+  return gPresent;
+}
 
-  const int uiIds[3] = {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID};
-  for (int i = 0; i < 3; ++i) {
-    if (gSc[i].getEpdFont(0)) attach(renderer, uiIds[i], gSc[i], kScIds[i], kSizes[i]);
-    else if (gTc[i].getEpdFont(0)) attach(renderer, uiIds[i], gTc[i], kTcIds[i], kSizes[i]);
-  }
-  // Reader faces: 12/14 use the 12 pt CJK face, 16/18 use 16 pt.
-  const int readerIds[4] = {NOTOSANS_12_FONT_ID, NOTOSANS_14_FONT_ID, NOTOSANS_16_FONT_ID, NOTOSANS_18_FONT_ID};
-  const int readerSlot[4] = {2, 2, 3, 3};
-  for (int i = 0; i < 4; ++i) {
-    const int slot = readerSlot[i];
-    if (gSc[slot].getEpdFont(0)) attach(renderer, readerIds[i], gSc[slot], kScIds[slot], kSizes[slot]);
-    else if (gTc[slot].getEpdFont(0)) attach(renderer, readerIds[i], gTc[slot], kTcIds[slot], kSizes[slot]);
-  }
-  gReady = true;
+bool loadCjkFallback(GfxRenderer& renderer) {
+  if (!probeCjkPack()) return false;
+  // Boot only records that the pack exists. Faces load on first use.
+  (void)renderer;
   return true;
 }
 
-bool cjkPackReady() { return gReady; }
-
-const char* cjkMissingMessage() {
-  return "CHINESE FONT PACK MISSING  COPY fonts/NotoSansSC TO SD";
+bool ensureCjkFonts(GfxRenderer& renderer) {
+  if (!probeCjkPack()) return false;
+  attachSize(renderer, SMALL_FONT_ID, 8);
+  attachSize(renderer, UI_10_FONT_ID, 10);
+  attachSize(renderer, UI_12_FONT_ID, 12);
+  const uint8_t reader = SETTINGS.fontPointSize;
+  const int readerId = SETTINGS.getReaderFontId();
+  if (readerId == NOTOSANS_12_FONT_ID || readerId == NOTOSANS_14_FONT_ID || readerId == NOTOSANS_16_FONT_ID ||
+      readerId == NOTOSANS_18_FONT_ID) {
+    uint8_t size = 14;
+    if (readerId == NOTOSANS_12_FONT_ID) size = 12;
+    else if (readerId == NOTOSANS_16_FONT_ID) size = 16;
+    else if (readerId == NOTOSANS_18_FONT_ID) size = 18;
+    attachSize(renderer, readerId, size);
+  }
+  (void)reader;
+  return true;
 }
 
+bool cjkPackReady() { return probeCjkPack(); }
+
+const char* cjkMissingMessage() { return "CHINESE FONT PACK MISSING  COPY fonts/NotoSansCJK TO SD"; }
+
 void preferCjkFallback(GfxRenderer& renderer, const char* text) {
-  if (!gReady || !text) return;
-  const bool traditional = cjk::prefersTraditional(text);
-  const int uiIds[3] = {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID};
-  for (int i = 0; i < 3; ++i) {
-    const bool useTc = traditional && gTc[i].getEpdFont(0);
-    SdCardFont& font = useTc ? gTc[i] : gSc[i];
-    const int id = useTc ? kTcIds[i] : kScIds[i];
-    if (font.getEpdFont(0)) attach(renderer, uiIds[i], font, id, kSizes[i]);
-  }
+  (void)text;
+  ensureCjkFonts(renderer);
 }
 
 }  // namespace tempad

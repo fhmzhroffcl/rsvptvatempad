@@ -188,6 +188,11 @@ static void testChineseText() {
   auto chunk = tempad::rsvp::chunkAt(tokens, 0, 3);
   CHECK(chunk.display.find(' ') == std::string::npos);
   CHECK(tempad::cjk::containsCjk(chunk.display.c_str()));
+  const uint8_t latin[] = {'C', 'a', 'f', 0xE9, ' ', 'n', 'a', 0xEF, 'v', 'e'};
+  CHECK(tempad::cjk::sniffEncoding(latin, sizeof(latin)) == tempad::cjk::TextEncoding::Windows1252);
+  const uint8_t gbkBytes[] = {0xC4, 0xE3, 0xBA, 0xC3};
+  CHECK(tempad::cjk::sniffEncoding(gbkBytes, sizeof(gbkBytes)) == tempad::cjk::TextEncoding::Gb18030);
+  CHECK(tempad::cjk::sniffEncoding(reinterpret_cast<const uint8_t*>("hello"), 5) == tempad::cjk::TextEncoding::Utf8);
   CHECK(tempad::cjk::noLineStart(0x3002));
   CHECK(tempad::cjk::noLineEnd(0x300C));
 }

@@ -106,16 +106,45 @@ bool Txt::streamTxtToHtml(const std::string& filepath, Print& out) {
   const size_t srcSize = src.size();
   LOG_DBG("TXT", "Converting TXT/MD to HTML: %s (%zu bytes)", filepath.c_str(), srcSize);
 
+  uint8_t sample[2048];
+  const int sampleN = src.read(sample, sizeof(sample));
+  const auto encoding = tempad::cjk::sniffEncoding(sample, sampleN > 0 ? static_cast<size_t>(sampleN) : 0);
+  src.seek(0);
   bool ok = false;
-  if (srcSize > 0 && srcSize <= 384 * 1024) {
-    std::string raw(srcSize, '\0');
-    if (src.read(&raw[0], srcSize) == static_cast<int>(srcSize)) {
-      const std::string utf8 = tempad::cjk::decodeToUtf8(raw);
-      ok = TxtToHtml::stream(filepath, utf8, out);
-    }
-  } else {
+  if (encoding == tempad::cjk::TextEncoding::Utf8) {
     ok = TxtToHtml::stream(
         filepath, &src, [](void* ctx, uint8_t* buf, size_t size) { return static_cast<HalFile*>(ctx)->read(buf, size); },
+        out);
+  } else {
+    struct DecodeState {
+      HalFile* file;
+      tempad::cjk::TextEncoding encoding;
+      std::string carry;
+      std::string pending;
+      bool eof;
+    } state{&src, encoding, {}, {}, false};
+    ok = TxtToHtml::stream(
+        filepath, &state, [](void* ctx, uint8_t* buf, size_t size) -> int {
+          auto* st = static_cast<DecodeState*>(ctx);
+          while (st->pending.size() < size && !st->eof) {
+            uint8_t raw[512];
+            const int n = st->file->read(raw, sizeof(raw));
+            if (n <= 0) {
+              std::string tail;
+              const uint8_t empty = 0;
+              tempad::cjk::decodeChunk(st->encoding, &empty, 0, st->carry, tail, true);
+              st->pending += tail;
+              st->eof = true;
+              break;
+            }
+            tempad::cjk::decodeChunk(st->encoding, raw, static_cast<size_t>(n), st->carry, st->pending, false);
+          }
+          const size_t take = std::min(size, st->pending.size());
+          if (take == 0) return 0;
+          std::memcpy(buf, st->pending.data(), take);
+          st->pending.erase(0, take);
+          return static_cast<int>(take);
+        },
         out);
   }
 
