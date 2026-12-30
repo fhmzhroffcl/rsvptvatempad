@@ -20,6 +20,7 @@
 #include "tempad/TemPadL10n.h"
 #include "tempad/TemPadState.h"
 #include "tempad/TemPadStats.h"
+#include "tempad/TemPadTvaView.h"
 #include "tempad/activities/TemPadRsvpActivity.h"
 
 TemPadListActivity::TemPadListActivity(const char* name, const char* titleEn, const char* titleBm, GfxRenderer& renderer,
@@ -62,6 +63,7 @@ void TemPadListActivity::loop() {
   if (mappedInput.hasTouch() && mappedInput.wasScreenTapped(tx, ty)) {
     int row = 0;
     if (tempad::hitRow(tx, ty, 54, tempad::rowHeight(mappedInput), n, row)) activate(row);
+    else if (ty < 48) finish();
   }
 }
 
@@ -105,80 +107,240 @@ void TemPadBookPickerActivity::activate(int index) {
   activityManager.replaceActivity(std::make_unique<TemPadRsvpActivity>(renderer, mappedInput, paths[static_cast<size_t>(index)]));
 }
 
+void TemPadTvaActivity::onEnter() {
+  Activity::onEnter();
+  sim.begin(millis());
+  sim.reducedMotion = tempad::state().reducedMotion;
+  lastTickMs = millis();
+  requestUpdate();
+}
+
+void TemPadTvaActivity::preview(tempad::TvaScreen screen, int progress, bool alert) {
+  sim.preview(screen, progress, alert);
+}
+
+static void openProgram(tempad::TvaSim& sim) {
+  switch (sim.program) {
+    case 1:
+      sim.open(tempad::TvaScreen::Identity);
+      break;
+    case 2:
+      sim.open(tempad::TvaScreen::Chrono);
+      break;
+    case 3:
+      sim.open(tempad::TvaScreen::Lineup);
+      break;
+    case 4:
+      sim.open(tempad::TvaScreen::Download);
+      sim.progress = 0;
+      break;
+    default:
+      sim.open(tempad::TvaScreen::Monitor);
+      break;
+  }
+}
+
 void TemPadTvaActivity::loop() {
-  const int n = static_cast<int>(tempad::branches().size());
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+  const unsigned long now = millis();
+  const tempad::TvaScreen before = sim.screen;
+  const bool alertBefore = sim.alertShowing;
+  const int progressBefore = sim.progress;
+  sim.tick(now);
+  if (sim.screen != before || sim.progress != progressBefore || sim.alertShowing != alertBefore) requestUpdate();
+  if (sim.alertShowing && now - lastTickMs >= 700) {
+    alertLit = !alertLit;
+    lastTickMs = now;
+    requestUpdate();
+  } else if (!sim.reducedMotion && sim.screen != tempad::TvaScreen::Search && sim.screen != tempad::TvaScreen::Download &&
+             now - lastTickMs >= 160) {
+    sim.stepAnim();
+    lastTickMs = now;
+    requestUpdate();
+  }
+  if (sim.exitRequested) {
     finish();
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
-    sim.select((sim.selected + n - 1) % n);
+
+  if (mappedInput.wasLongPressed(MappedInputManager::Button::Back, 700)) {
+    tempad::toggleLang();
+    tempad::state().language = tempad::lang();
+    tempad::saveState();
     requestUpdate();
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
-    sim.select((sim.selected + 1) % n);
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    if (sim.alertShowing) sim.dismissAlert();
+    else if (sim.screen == tempad::TvaScreen::Incursion) sim.open(tempad::TvaScreen::Monitor);
+    else if (sim.screen != tempad::TvaScreen::Monitor && sim.screen != tempad::TvaScreen::Search) {
+      sim.open(tempad::TvaScreen::Monitor);
+    } else {
+      finish();
+      return;
+    }
     requestUpdate();
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    sim.pruneSelected();
+  if (mappedInput.wasReleased(MappedInputManager::Button::PageForward)) {
+    if (sim.screen == tempad::TvaScreen::Guide || sim.screen == tempad::TvaScreen::Download) sim.openArchive();
+    else {
+      sim.open(tempad::TvaScreen::Download);
+      sim.progress = 0;
+    }
     requestUpdate();
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Right) ||
+  if (mappedInput.wasReleased(MappedInputManager::Button::PageBack)) {
+    if (sim.screen == tempad::TvaScreen::Archive) sim.open(tempad::TvaScreen::Monitor);
+    else sim.openArchive();
+    requestUpdate();
+    return;
+  }
+
+  if (sim.alertShowing) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+      sim.openIncursion();
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+      sim.dismissAlert();
+      requestUpdate();
+      return;
+    }
+  }
+  if (sim.screen == tempad::TvaScreen::Incursion &&
       mappedInput.wasReleased(MappedInputManager::Button::Left)) {
-    sim.timeDoor();
+    sim.open(tempad::TvaScreen::Monitor);
     requestUpdate();
     return;
   }
-  int tx = 0, ty = 0;
-  if (mappedInput.hasTouch() && mappedInput.wasScreenTapped(tx, ty)) {
-    const int h = renderer.getScreenHeight();
-    if (ty < 48) finish();
-    else if (ty > h - 80) sim.timeDoor();
-    else if (tx > renderer.getScreenWidth() / 2) sim.pruneSelected();
-    else sim.select((sim.selected + 1) % n);
+  if (mappedInput.wasLongPressed(MappedInputManager::Button::Down, 700)) {
+    sim.cycleFilter();
     requestUpdate();
+    return;
+  }
+
+  if (sim.screen == tempad::TvaScreen::Guide) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Right) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Down) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      sim.stepGuide(1);
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Left) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+      sim.stepGuide(-1);
+      requestUpdate();
+      return;
+    }
+  } else if (sim.screen == tempad::TvaScreen::Monitor) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+      sim.program = (sim.program + 4) % 5;
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+      sim.program = (sim.program + 1) % 5;
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      openProgram(sim);
+      requestUpdate();
+      return;
+    }
+  } else if (sim.screen != tempad::TvaScreen::Search && sim.screen != tempad::TvaScreen::Download) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Up) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+      sim.stepEarth(-1);
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Down) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+      sim.stepEarth(1);
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      if (sim.screen == tempad::TvaScreen::Incursion) sim.open(tempad::TvaScreen::Monitor);
+      else sim.pruneSelected();
+      requestUpdate();
+      return;
+    }
+  }
+
+  if (sim.screen == tempad::TvaScreen::Monitor &&
+      (mappedInput.wasReleased(MappedInputManager::Button::Left) ||
+       mappedInput.wasReleased(MappedInputManager::Button::Right))) {
+    sim.stepEarth(mappedInput.wasReleased(MappedInputManager::Button::Right) ? 1 : -1);
+    requestUpdate();
+    return;
+  }
+
+  if (mappedInput.hasTouch()) {
+    const auto swipe = mappedInput.wasSwipe();
+    if (swipe == MappedInputManager::SwipeDir::Left) {
+      sim.stepEarth(1);
+      requestUpdate();
+      return;
+    }
+    if (swipe == MappedInputManager::SwipeDir::Right) {
+      sim.stepEarth(-1);
+      requestUpdate();
+      return;
+    }
+    int tx = 0, ty = 0;
+    if (mappedInput.wasScreenTapped(tx, ty)) {
+      const int w = renderer.getScreenWidth();
+      const int h = renderer.getScreenHeight();
+      if (sim.alertShowing && ty > h * 40 / 100 && ty < h * 40 / 100 + 36) {
+        sim.openIncursion();
+      } else if (ty < 36 && tx > 48) {
+        const int tab = (tx - 48) / ((w - 56) / 3);
+        if (tab <= 0) sim.open(tempad::TvaScreen::Monitor);
+        else if (tab == 1) {
+          sim.open(tempad::TvaScreen::Download);
+          sim.progress = 0;
+        } else sim.openArchive();
+      } else if (tx < 44 && ty > 42) {
+        const int idx = (ty - 50) / 46;
+        if (idx == 0) sim.open(tempad::TvaScreen::Monitor);
+        else if (idx == 1) sim.open(tempad::TvaScreen::Lineup);
+        else if (idx == 2) sim.open(tempad::TvaScreen::Identity);
+        else if (idx == 3) sim.open(tempad::TvaScreen::Chrono);
+        else if (idx == 4) sim.openTimeDoor();
+      } else if (ty > h - 64) {
+        const int idx = (tx - 8) / ((w - 16) / 3);
+        if (sim.screen == tempad::TvaScreen::Guide) {
+          if (idx <= 0) sim.stepGuide(-1);
+          else if (idx == 1) sim.stepGuide(1);
+          else finish();
+        } else if (idx <= 0) sim.pruneSelected();
+        else if (idx == 1) sim.openTimeDoor();
+        else {
+          sim.backToReality();
+          finish();
+          return;
+        }
+      } else if (sim.screen == tempad::TvaScreen::Monitor && ty >= 62 && ty < 154) {
+        sim.program = (ty - 62) / 18;
+        if (sim.program < 0) sim.program = 0;
+        if (sim.program > 4) sim.program = 4;
+        openProgram(sim);
+      }
+      requestUpdate();
+    }
   }
 }
 
-void TemPadTvaActivity::render(RenderLock&&) {
-  renderer.clearScreen();
-  tempad::drawHeader(renderer, tempad::t("TIMELINE BRANCH MONITOR", "MONITOR CABANG GARIS MASA"));
-  const auto& b = sim.current();
-  const int x = 14;
-  int y = 58;
-  auto line = [&](const char* k, const char* v) {
-    renderer.drawText(SMALL_FONT_ID, x, y, k, true);
-    renderer.drawText(UI_10_FONT_ID, x, y + 14, v, true, EpdFontFamily::BOLD);
-    y += 36;
-  };
-  line(tempad::t("UNIVERSE ID", "ID ALAM"), b.universe);
-  line(tempad::t("NEXUS EVENT", "PERISTIWA NEXUS"), tempad::isBm() ? b.nexusBm : b.nexusEn);
-  char ve[16];
-  snprintf(ve, sizeof(ve), "%d VE", b.variance);
-  line(tempad::t("VARIANCE ENERGY", "TENAGA VARIASI"), ve);
-  line(tempad::t("COORDINATES", "KOORDINAT"), b.coords);
-  const char* status = sim.isPruned(sim.selected) ? tempad::t("PRUNED", "DIPANGKAS")
-                       : b.sacred                 ? tempad::t("SACRED TIMELINE HOLDS", "GARIS MASA SUCI KEKAL")
-                                                  : tempad::t("ACTIVE", "AKTIF");
-  line(tempad::t("STATUS", "STATUS"), status);
-  if (!sim.lastEvent.empty()) renderer.drawText(SMALL_FONT_ID, x, y, sim.lastEvent.c_str(), true);
-  char foot[64];
-  snprintf(foot, sizeof(foot), "%s  %d/%d", tempad::isBm() ? b.nameBm : b.nameEn, sim.selected + 1,
-           static_cast<int>(tempad::branches().size()));
-  renderer.drawCenteredText(SMALL_FONT_ID, renderer.getScreenHeight() - 44, foot);
-  tempad::drawFooter(renderer, mappedInput.hasTouch()
-                                   ? tempad::t("TAP SELECT  RIGHT PRUNE  BOTTOM DOOR",
-                                               "KETIK PILIH  KANAN PANGKAS  BAWAH PINTU")
-                                   : tempad::t("U/D SELECT  OK PRUNE  L/R TIME DOOR",
-                                               "AT/BA PILIH  OK PANGKAS  KI/KA PINTU"));
-  renderer.displayBuffer();
-}
+void TemPadTvaActivity::render(RenderLock&&) { tempad::drawTvaSim(renderer, sim, alertLit); }
 
 void TemPadGuideActivity::loop() {
-  const int n = static_cast<int>(tempad::guidebook().size());
+  const int n = tempad::kGuideCount;
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     finish();
     return;
@@ -208,29 +370,15 @@ void TemPadGuideActivity::loop() {
 void TemPadGuideActivity::render(RenderLock&&) {
   renderer.clearScreen();
   tempad::drawHeader(renderer, tempad::t("O.B. TVA HANDBOOK", "BUKU PANDUAN PVM O.B."));
-  const auto& e = tempad::guidebook()[static_cast<size_t>(page)];
-  renderer.drawText(UI_10_FONT_ID, 12, 58, tempad::isBm() ? e.titleBm : e.titleEn, true, EpdFontFamily::BOLD);
-  const char* body = tempad::isBm() ? e.bodyBm : e.bodyEn;
-  // Simple wrap at ~42 chars.
-  int y = 84;
-  const char* p = body;
-  while (*p && y < renderer.getScreenHeight() - 40) {
-    char line[48];
-    int n = 0;
-    int lastSpace = -1;
-    while (p[n] && n < 42) {
-      if (p[n] == ' ') lastSpace = n;
-      n++;
-    }
-    if (p[n] && lastSpace > 0) n = lastSpace;
-    memcpy(line, p, static_cast<size_t>(n));
-    line[n] = 0;
-    renderer.drawText(SMALL_FONT_ID, 12, y, line, true);
-    y += 16;
-    p += n;
-    while (*p == ' ') p++;
-  }
-  tempad::drawFooter(renderer, tempad::t("LEFT/RIGHT PAGE  BACK", "KIRI/KANAN MUKA  KEMBALI"));
+  const auto& e = tempad::guideAt(page);
+  tempad::drawWrapped(renderer, UI_10_FONT_ID, 12, 58, renderer.getScreenWidth() - 24, 16, 2,
+                      tempad::isBm() ? e.titleBm : e.titleEn);
+  tempad::drawWrapped(renderer, SMALL_FONT_ID, 12, 96, renderer.getScreenWidth() - 24, 16, 18,
+                      tempad::isBm() ? e.bodyBm : e.bodyEn);
+  char foot[48];
+  snprintf(foot, sizeof(foot), "%d / %d   %s", page + 1, tempad::kGuideCount,
+           tempad::t("LEFT/RIGHT PAGE  BACK", "KIRI/KANAN MUKA  KEMBALI"));
+  tempad::drawFooter(renderer, foot);
   renderer.displayBuffer();
 }
 
@@ -586,6 +734,8 @@ void TemPadSettingsActivity::rebuild() {
            : tempad::state().chunkMode >= 5 ? tempad::t("PHRASE", "FRASA")
                                             : "1W");
   rows.emplace_back(buf);
+  rows.push_back(std::string(tempad::t("REDUCED MOTION  ", "GERAKAN DIKURANGKAN  ")) +
+                 (tempad::state().reducedMotion ? tempad::t("ON", "HIDUP") : tempad::t("OFF", "MATI")));
   rows.push_back(tempad::t("OPEN CROSSPOINT SETTINGS", "BUKA TETAPAN CROSSPOINT"));
   rows.push_back(tempad::t("ABOUT", "PERIHAL"));
 }
@@ -604,6 +754,9 @@ void TemPadSettingsActivity::activate(int index) {
     tempad::state().chunkMode = c == 1 ? 2 : c == 2 ? 3 : c == 3 ? 5 : 1;
     tempad::saveState();
   } else if (index == 3) {
+    tempad::state().reducedMotion = !tempad::state().reducedMotion;
+    tempad::saveState();
+  } else if (index == 4) {
     activityManager.goToSettings();
     return;
   } else {

@@ -118,6 +118,17 @@ bool EpubReaderChapterSelectionActivity::handleButtons() {
     return true;
   }
 
+  // Left / Right jump to the previous or next chapter without leaving the list.
+  const int dir = mappedInput.wasReleased(MappedInputManager::Button::Right)    ? 1
+                  : mappedInput.wasReleased(MappedInputManager::Button::Left) ? -1
+                                                                              : 0;
+  if (dir != 0) {
+    int index = currentTocIndex + dir;
+    while (index >= 0 && index < listCount() && epub->getTocItem(index).spineIndex < 0) index += dir;
+    if (index >= 0 && index < listCount()) activateIndex(index);
+    return true;
+  }
+
   return false;
 }
 
@@ -155,4 +166,5 @@ void EpubReaderChapterSelectionActivity::buildScreen(UiScreen& screen) {
 
 void EpubReaderChapterSelectionActivity::drawChrome() {
   GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_SELECT_CHAPTER));
+  renderer.drawCenteredText(SMALL_FONT_ID, renderer.getScreenHeight() - 28, "PREV CHAP   NEXT CHAP   JUMP");
 }

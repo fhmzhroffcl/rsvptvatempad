@@ -18,6 +18,7 @@ struct State {
   int sprintBest3 = 0;
   int focusMin = 25;
   int breakMin = 5;
+  bool reducedMotion = false;
 };
 
 State& state();

@@ -145,9 +145,9 @@ CrossPoint-based TemPad OS for non-Android Xteink readers. It keeps CrossPoint�
 
 Verified builds:
 
-- **X3 / X4** (`default`, `x3`, `x4`): `firmware.bin` 5,441,920 bytes. RAM 20.9% (68,624 / 327,680). Flash 82.8%.
-- **X4 Classic** (`x4c`): `firmware.bin` 5,322,464 bytes. RAM 34.7% (113,700 / 327,680). Flash 81.1%.
-- **X4 Pro** (`x4pro`): `firmware.bin` 5,345,392 bytes. RAM 34.7% (113,852 / 327,680). Flash 81.5%.
+- **X3 / X4** (`default`, `x3`, `x4`): `firmware.bin` 5,477,776 bytes on `x3` and `x4` (5,477,840 on `default`). RAM 20.9% (68,576 / 327,680). Flash 83.4%.
+- **X4 Classic** (`x4c`): `firmware.bin` 5,355,312 bytes. RAM 34.7% (113,652 / 327,680). Flash 81.6%.
+- **X4 Pro** (`x4pro`): `firmware.bin` 5,377,888 bytes. RAM 34.7% (113,804 / 327,680). Flash 82.0%.
 
 ### Firmware screenshots
 
@@ -185,9 +185,49 @@ RSVP reader with ORP ticks and the Sacred Timeline, X4 and X3:
 
 ![RSVP reader on X3](docs/screenshots/firmware/rsvp-x3-528x792.png)
 
-![TVA TemPad branch monitor](docs/screenshots/firmware/tva-sim-x4-480x800.png)
+TVA TemPad monitor, with the Select Program list, Earth details, and the dithered wireframe globe:
+
+![TVA TemPad monitor](docs/screenshots/firmware/tva-monitor-x4-480x800.png)
+
+![TVA TemPad monitor on X3](docs/screenshots/firmware/tva-monitor-x3-528x792.png)
+
+Searching and downloading:
+
+![Searching](docs/screenshots/firmware/tva-search-x4-480x800.png)
+
+![Downloading](docs/screenshots/firmware/tva-download-x4-480x800.png)
+
+Incursion alert, then the two-Earth collision view:
+
+![Incursion alert](docs/screenshots/firmware/tva-alert-x4-480x800.png)
+
+![Incursion collision](docs/screenshots/firmware/tva-incursion-x4-480x800.png)
+
+Earth lineup, pruned archive, identity card, and Chronomonitor:
+
+![Earth lineup](docs/screenshots/firmware/tva-lineup-x4-480x800.png)
+
+![Pruned Earth archive](docs/screenshots/firmware/tva-archive-x4-480x800.png)
+
+![Confirm Identity](docs/screenshots/firmware/tva-identity-x4-480x800.png)
+
+![Chronomonitor Redline Imminent](docs/screenshots/firmware/tva-chrono-x4-480x800.png)
+
+Time Door, a branching Sacred Timeline from the trunk at the bottom:
+
+![Time Door branching timeline](docs/screenshots/firmware/tva-timeline-x4-480x800.png)
+
+![Time Door on X3](docs/screenshots/firmware/tva-timeline-x3-528x792.png)
 
 ![O.B. Guidebook](docs/screenshots/firmware/guidebook-x4-480x800.png)
+
+Reader bookmarks, chapters, and the page-reader HUD:
+
+![Bookmarks](docs/screenshots/firmware/bookmarks-x4-480x800.png)
+
+![Chapters](docs/screenshots/firmware/chapters-x4-480x800.png)
+
+![Reader HUD](docs/screenshots/firmware/reader-hud-x4-480x800.png)
 
 ![Reading telemetry and 7-day chart](docs/screenshots/firmware/telemetry-x4-480x800.png)
 
@@ -208,12 +248,20 @@ Regenerate the frames with `firmware/tools/host_screenshot/build.sh`.
 - Full CrossPoint ebook reader for EPUB, TXT, Markdown, and XTC, plus library, file browser, Wi-Fi transfer, OPDS, Calibre, BLE page turner, and OTA.
 - **KOReader progress sync** from the TemPad OS menu and from the reader menu.
 - Boot splash steps Direction A (branching thread) → B (time loop) → C (word stream), then settles on Direction A. Sleep/standby uses the 1-bit mark and wordmark.
-- Hairline terminal chrome, inverted selection bars, and footer button hints. No boxed button frames.
+- TemPad TVA chrome on home, menus, the RSVP reader, and the page-reader HUD: 1-bit grid paper, hairline rules, inverted selection, date footer, and the TVA mark. No orange, gradients, glows, or Miss Minutes.
+- TVA monitor: Select Program, the 52 sourced realities in `docs/earths.md`, MCU / COMICS / PRUNED filters, button-stepped or swipe-rotated wireframe globe, incursion alert every 10 seconds, Chronomonitor, identity card, Searching and Downloading bars, and an Archive of pruned and destroyed realities.
+- Incursion alert: Confirm or Right opens the Earth-616 / Earth-828 collision. Left or Back returns.
+- Time Door: bottom-to-top Sacred Timeline with a trunk, forked branches, pruned stubs, date markers, and Earth-828 converging on Earth-616.
+- Left buttons move previous or back. Right buttons move next or forward.
+- RSVP shrinks ORP, bionic, and phrase text so a long word stays inside the frame. Selection uses brackets and an underline.
+- Settings include Reduced Motion. With it off, the globe and collision view step on a short timer.
+- Reader bookmarks: more than one bookmark per book. The list jumps, and Right or a long Confirm opens rename and delete.
+- Chapters: the table of contents jumps to a chapter. Left and Right step to the previous or next chapter.
 - Instant **EN / BM** toggle. Bahasa Melayu uses **PVM** (Penguatkuasa Variasi Masa).
 - Every TemPad screen works with physical buttons. On X4 Pro, the same screens also take taps, and RSVP supports center tap play/pause, left/right WPM zones, and Sacred Timeline scrubbing.
 - **TemPad RSVP** from the library, last book, or reader menu: ORP focal letter with top and bottom ticks, 150–900 WPM, 1W–3W / phrase chunks, sentence and paragraph jumps, Sacred Timeline pruning.
 - RSVP writes CrossPoint `progress.bin` so page reading and RSVP stay aligned.
-- TVA TemPad prop simulator, O.B. guidebook, reading telemetry with a 7-day bar chart, focus timer, quote vault (`/tempad/quotes.txt`), word sprint, desk clock / standby, and a 5-letter timeline puzzle.
+- O.B. guidebook source notes, reading telemetry with a 7-day bar chart, focus timer, quote vault (`/tempad/quotes.txt`), word sprint, desk clock / standby, and a 5-letter timeline puzzle.
 - About credits CrossPoint Reader (MIT / GPLv3) and **Built by wartaai.com**.
 
 ### Build firmware
@@ -229,10 +277,10 @@ pio run -e x4c        # X4 Classic
 pio run -e x4pro      # X4 Pro
 ```
 
-Host tests for ORP, tokenizer, Sacred Timeline pruning, and stats persistence:
+Host tests for ORP, tokenizer, Sacred Timeline pruning, stats persistence, and the Earth catalog:
 
 ```bash
-g++ -std=c++17 -O2 -I firmware/src firmware/test/tempad/test_tempad.cpp -o /tmp/tempad_tests
+g++ -std=c++17 -O2 -I firmware/src firmware/test/tempad/test_tempad.cpp firmware/src/tempad/TemPadTva.cpp firmware/src/tempad/TemPadL10n.cpp -o /tmp/tempad_tests
 /tmp/tempad_tests
 ```
 
@@ -273,5 +321,6 @@ TemPad OS replaces the stock reader firmware in the application slot. It does no
 
 - TemPad OS menu: Up/Down or Left/Right move the inverted bar, Confirm opens, Back toggles EN/BM. On touch, tap a row.
 - RSVP: Confirm play/pause, Left/Right word, Up/Down WPM, long-press Left/Right sentence, page keys paragraph, long-press Confirm saves a quote. Touch: center play/pause, left/right thirds change WPM, drag the timeline to scrub.
-- TVA sim: Up/Down select, Confirm prune, Left/Right Time Door.
+- TVA sim: Up/Down move the program or the selected Earth, Left/Right step and rotate the Earth, Confirm opens a program or prunes, Page keys switch TemPad / Guidebook / Archive, Back returns to the monitor and then leaves the sim. Hold Back toggles EN/BM. Bottom bar: PRUNE, TIME DOOR, BACK TO REALITY. On X4 Pro, tap the tabs, icon strip, and bottom bar, and swipe to step the Earth.
+- Bookmarks: Confirm jumps, Right opens rename and delete. Chapters: Confirm jumps, Left/Right previous or next chapter.
 - Guidebook, quotes, sprint, timer, clock, and puzzle all expose Back plus Confirm, with tap targets on X4 Pro.
