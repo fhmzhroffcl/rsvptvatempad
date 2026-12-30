@@ -772,9 +772,15 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         grantBtn.visibility = if (StorageAccess.hasPermission(this)) View.GONE else View.VISIBLE
     }
 
+    private fun shelfFrame(): Pair<Int, Int> {
+        val viewH = if (shelf.height > 0) shelf.height else 480
+        return shelf.coverPixelSize(viewH)
+    }
+
     private fun refreshLibrary() {
         updateGrantButton()
         val folder = booksFolder()
+        val (frameW, frameH) = shelfFrame()
         if (splashDone && screen == Screen.HOME) {
             loadingOverlay.palette = Palette.of(settings.darkMode)
             loadingOverlay.bindArchive()
@@ -802,8 +808,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             all.forEachIndexed { index, shelfBook ->
                 val memKey = shelfBook.path + ":" + shelfBook.modified + ":" + style.name
                 val cover = coverMem[memKey]
-                    ?: coverStore.loadCached(shelfBook, style)
-                    ?: coverStore.generate(shelfBook, style, stampFor(shelfBook), wifi).also {
+                    ?: coverStore.loadCached(shelfBook, style, frameW, frameH)
+                    ?: coverStore.generate(shelfBook, style, stampFor(shelfBook), wifi, frameW = frameW, frameH = frameH).also {
                         coverMem[memKey] = it
                     }
                 coverMem[memKey] = cover
@@ -864,7 +870,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             books.forEach { book ->
                 val meta = coverStore.readMeta(book)
                 if (meta?.pendingOnline == true && !coverStore.keepOriginal(book)) {
-                    val bmp = coverStore.generate(book, style, stampFor(book), wifi = true)
+                    val (frameW, frameH) = shelfFrame()
+                    val bmp = coverStore.generate(book, style, stampFor(book), wifi = true, frameW = frameW, frameH = frameH)
                     coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
                 }
             }
@@ -905,7 +912,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         val style = CoverStyle.parse(settings.coverStyle)
         val dest = File(booksFolder(), ".tempad-covers")
         io.execute {
-            library.forEach { coverStore.export(it, style, dest) }
+            val (frameW, frameH) = shelfFrame()
+            library.forEach { coverStore.export(it, style, dest, frameW, frameH) }
             handler.post {
                 Toast.makeText(this, "COVERS EXPORTED", Toast.LENGTH_SHORT).show()
             }
@@ -917,7 +925,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         val next = (coverStore.readMeta(book)?.candidateIndex ?: 0) + 1
         io.execute {
             coverStore.setKeepOriginal(book, false)
-            val bmp = coverStore.generate(book, style, stampFor(book), onWifi(), candidateIndex = next, keepOriginal = false)
+            val (frameW, frameH) = shelfFrame()
+            val bmp = coverStore.generate(book, style, stampFor(book), onWifi(), candidateIndex = next, keepOriginal = false, frameW = frameW, frameH = frameH)
             coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
             handler.post { refreshLibrary() }
         }
@@ -927,7 +936,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         val style = CoverStyle.parse(settings.coverStyle)
         io.execute {
             coverStore.setKeepOriginal(book, false)
-            val bmp = coverStore.generate(book, style, stampFor(book), wifi = false, forceEmbedded = true, keepOriginal = false)
+            val (frameW, frameH) = shelfFrame()
+            val bmp = coverStore.generate(book, style, stampFor(book), wifi = false, forceEmbedded = true, keepOriginal = false, frameW = frameW, frameH = frameH)
             coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
             handler.post { refreshLibrary() }
         }
@@ -937,7 +947,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         val style = CoverStyle.parse(settings.coverStyle)
         io.execute {
             coverStore.setKeepOriginal(book, true)
-            val bmp = coverStore.generate(book, style, stampFor(book), wifi = false, keepOriginal = true)
+            val (frameW, frameH) = shelfFrame()
+            val bmp = coverStore.generate(book, style, stampFor(book), wifi = false, keepOriginal = true, frameW = frameW, frameH = frameH)
             coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
             handler.post { refreshLibrary() }
         }

@@ -27,7 +27,7 @@ class UrlCoverHttp : CoverHttp {
                 connectTimeout = 6000
                 readTimeout = 8000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "TemPadRSVP/5.2.3 (XTEINK S4)")
+                setRequestProperty("User-Agent", "TemPadRSVP/5.2.4 (XTEINK S4)")
             }
             conn.inputStream.use { it.readBytes() }.also { conn.disconnect() }
         } catch (_: Exception) {
@@ -140,26 +140,26 @@ class CoverLookup(private val http: CoverHttp) {
             VerifiedCover("no longer human", "dazai", 15142271),
             VerifiedCover("nineteen eighty four", "orwell", 15286255),
             VerifiedCover("nineteen eighty-four", "orwell", 15286255),
-            VerifiedCover("the odyssey", "homer", 99935),
+            VerifiedCover("the odyssey", "homer", 8100018),
             VerifiedCover("crime and punishment", "dostoevsky", 9411898),
             VerifiedCover("crime and punishment", "dostoyevsky", 9411898),
-            VerifiedCover("wuthering heights", "bronte", 109038),
-            VerifiedCover("the financier", "dreiser", 8293120),
+            VerifiedCover("wuthering heights", "bronte", 14750745),
+            VerifiedCover("the financier", "dreiser", 11618889),
             VerifiedCover("the prince", "machiavelli", 15283552),
             VerifiedCover("the art of war", "sun", 859604),
-            VerifiedCover("frankenstein", "shelley", 109033),
+            VerifiedCover("frankenstein", "shelley", 15266215),
             VerifiedCover("jekyll and mr hyde", "stevenson", 109055),
             VerifiedCover("the strange case of dr jekyll and mr hyde", "stevenson", 109055),
-            VerifiedCover("murder must advertise", "sayers", 2394680),
-            VerifiedCover("the turn of the screw", "james", 295548),
+            VerifiedCover("murder must advertise", "sayers", 13911352),
+            VerifiedCover("the turn of the screw", "james", 181493),
             VerifiedCover("the man who was thursday", "chesterton", 6997088),
             VerifiedCover("free culture", "lessig", 111093),
-            VerifiedCover("brave new world revisited", "huxley", 41918),
-            VerifiedCover("finnegans wake", "joyce", 9328435),
-            VerifiedCover("the war of the worlds", "wells", 2422979),
-            VerifiedCover("the time machine", "wells", 109075),
+            VerifiedCover("brave new world revisited", "huxley", 15185160),
+            VerifiedCover("finnegans wake", "joyce", 15406966),
+            VerifiedCover("the war of the worlds", "wells", 14265131),
+            VerifiedCover("the time machine", "wells", 9009316),
             VerifiedCover("the fall of the house of usher", "poe", 11695570),
-            VerifiedCover("utopia", "more", 104340),
+            VerifiedCover("utopia", "more", 13182727),
             VerifiedCover("the beginning of infinity", "deutsch", 10870600)
         )
 

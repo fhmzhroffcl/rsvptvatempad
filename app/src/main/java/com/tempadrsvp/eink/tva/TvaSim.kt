@@ -53,7 +53,7 @@ class TvaSimState(
         private set
     var chronoUnits: Float = 0.42f
         private set
-    val chronoHistory: FloatArray = FloatArray(28) { 0.42f }
+    val chronoHistory: FloatArray = FloatArray(56) { 0.42f }
     var chronoStep: Int = 0
         private set
     var pruneNow: Boolean = false
@@ -117,7 +117,7 @@ class TvaSimState(
         archiveScroll = 0
         caseScroll = 0
         exitRequested = false
-        lastEvent = "${next.name}  ${filterCount(next)}"
+        lastEvent = next.name
     }
 
     fun cycleFilter(delta: Int = 1) {
@@ -232,7 +232,7 @@ class TvaSimState(
         archiveScroll = 0
         caseScroll = 0
         screen = TvaScreen.ARCHIVE
-        lastEvent = "ARCHIVE  ${filterCount(EarthFilter.PRUNED)}"
+        lastEvent = "ARCHIVE"
     }
 
     fun openDetail() {

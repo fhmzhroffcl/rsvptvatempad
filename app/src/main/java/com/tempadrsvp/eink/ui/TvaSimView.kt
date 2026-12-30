@@ -297,7 +297,7 @@ class TvaSimView(private val context: Context) {
             val tabs = listOf(L10n.simTab(), L10n.guidebookTab(), L10n.archive())
             val slot = (width - 56f) / 3f
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 13f
+            paint.textSize = 15f
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             tabs.forEachIndexed { i, label ->
                 val left = 48f + i * slot
@@ -321,14 +321,14 @@ class TvaSimView(private val context: Context) {
         private fun drawFilters(canvas: Canvas, fg: Int, bg: Int) {
             if (state.screen == TvaScreen.SEARCH || state.screen == TvaScreen.DOWNLOAD) return
             val labels = listOf(EarthFilter.MCU, EarthFilter.COMICS, EarthFilter.PRUNED)
-            paint.textSize = 11f
+            paint.textSize = 14f
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
             labels.forEachIndexed { i, filter ->
                 val left = FILTER_LEFT + i * FILTER_SLOT
                 val right = left + FILTER_SLOT - 6f
                 val active = state.filter == filter
-                val text = "${filter.name} ${state.filterCount(filter)}"
+                val text = filter.name
                 if (active) {
                     paint.color = fg
                     canvas.drawRect(left, FILTER_TOP, right, FILTER_BOTTOM, paint)
@@ -343,8 +343,6 @@ class TvaSimView(private val context: Context) {
             }
             paint.textAlign = Paint.Align.LEFT
             paint.color = fg
-            paint.textSize = 10f
-            canvas.drawText("${state.earths.size}", width - 36f, FILTER_TOP + 15f, paint)
         }
 
         private fun drawStrip(canvas: Canvas, fg: Int, bg: Int) {
@@ -356,7 +354,7 @@ class TvaSimView(private val context: Context) {
             icons.forEachIndexed { i, label ->
                 val top = STRIP_TOP + i * STRIP_SLOT
                 paint.textAlign = Paint.Align.CENTER
-                paint.textSize = 9f
+                paint.textSize = 14f
                 paint.color = fg
                 canvas.drawText(label, 25f, top + 26f, paint)
                 paint.style = Paint.Style.STROKE
@@ -370,10 +368,10 @@ class TvaSimView(private val context: Context) {
             val earth = state.selected()
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 14f
-            canvas.drawText(L10n.selectProgram() + "  ${state.filter.name} ${state.earths.size}", 52f, 78f, paint)
+            paint.textSize = 16f
+            canvas.drawText(L10n.selectProgram(), 52f, 78f, paint)
             paint.typeface = Typeface.MONOSPACE
-            paint.textSize = 11f
+            paint.textSize = 14f
             val programs = listOf(
                 L10n.t("1  EARTH MONITOR", "1  MONITOR BUMI"),
                 L10n.t("2  CONFIRM IDENTITY", "2  SAHKAN IDENTITI"),
@@ -385,33 +383,57 @@ class TvaSimView(private val context: Context) {
                 canvas.drawText(label, 52f, 96f + i * 16f, paint)
             }
             val list = state.earths
-            val start = (state.selectedIndex - 1).coerceIn(0, (list.size - 5).coerceAtLeast(0))
-            list.drop(start).take(5).forEachIndexed { i, row ->
+            val start = (state.selectedIndex - 1).coerceIn(0, (list.size - 4).coerceAtLeast(0))
+            list.drop(start).take(4).forEachIndexed { i, row ->
                 val selected = start + i == state.selectedIndex
                 val mark = if (selected) "> " else "  "
-                canvas.drawText("$mark${row.designation}  ${row.name()}".take(34), 52f, 186f + i * 16f, paint)
-                if (selected) canvas.drawLine(52f, 189f + i * 16f, 300f, 189f + i * 16f, paint)
-            }
-            if (state.lastEvent.isNotBlank()) {
-                paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                canvas.drawText(state.lastEvent.take(28), 52f, height - 88f, paint)
+                paint.textSize = 14f
+                val line = "$mark${row.designation}  ${row.name()}"
+                canvas.drawText(clipTo(line, 258f), 52f, 188f + i * 16f, paint)
+                if (selected) canvas.drawLine(52f, 191f + i * 16f, 300f, 191f + i * 16f, paint)
             }
             paint.style = Paint.Style.STROKE
-            canvas.drawRect(width * 0.54f, 68f, width - 12f, height - 78f, paint)
+            canvas.drawRect(318f, 68f, width - 12f, height - 78f, paint)
             paint.style = Paint.Style.FILL
-            drawGlobe(canvas, width * 0.76f, height * 0.48f, min(width, height) * 0.20f, state.globeStep, earth.globeSeed, fg, bg)
+            val tel = state.telemetry(earth)
+            val detailX = 330f
+            paint.textAlign = Paint.Align.LEFT
+            paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            paint.textSize = 14f
+            canvas.drawText(earth.designation, detailX, 90f, paint)
+            paint.typeface = Typeface.MONOSPACE
+            paint.textSize = 14f
+            canvas.drawText(earth.name().take(24), detailX, 108f, paint)
+            canvas.drawText("${L10n.status()}  ${state.statusLabel(state.statusOf(earth))}", detailX, 126f, paint)
+            CaseFiles.wrap(earth.source(), 26).take(2).forEachIndexed { i, line ->
+                canvas.drawText(line, detailX, 146f + i * 16f, paint)
+            }
+            CaseFiles.wrap(earth.nexus(), 26).take(4).forEachIndexed { i, line ->
+                canvas.drawText(line, detailX, 182f + i * 16f, paint)
+            }
+            canvas.drawText(L10n.coordinates(), detailX, 256f, paint)
+            canvas.drawText(tel.coordinates, detailX, 274f, paint)
+            canvas.drawText("${L10n.varianceEnergy()}  ${tel.varianceEnergy}", detailX, 292f, paint)
+            drawGlobe(canvas, 688f, 198f, 78f, state.globeStep, earth.globeSeed, fg, bg)
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 13f
-            canvas.drawText(earth.designation, width * 0.76f, height - 92f, paint)
+            paint.textSize = 14f
+            canvas.drawText(earth.designation, 688f, 296f, paint)
             paint.textAlign = Paint.Align.LEFT
+        }
+
+        private fun clipTo(text: String, maxWidth: Float): String {
+            if (paint.measureText(text) <= maxWidth) return text
+            var end = text.length
+            while (end > 1 && paint.measureText(text.take(end) + "...") > maxWidth) end--
+            return text.take(end) + "..."
         }
 
         private fun drawLineup(canvas: Canvas, fg: Int, bg: Int) {
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             paint.textSize = 16f
-            canvas.drawText(L10n.earthLineup() + "  ${state.filter.name} ${state.earths.size}", 52f, 78f, paint)
+            canvas.drawText(L10n.earthLineup(), 52f, 78f, paint)
             val window = lineupWindow()
             val shown = window.second
             val slot = (width - 64f) / shown.size.coerceAtLeast(1)
@@ -420,10 +442,10 @@ class TvaSimView(private val context: Context) {
                 val selected = window.first + i == state.selectedIndex
                 drawGlobe(canvas, cx, 180f, 36f, state.globeStep + i, earth.globeSeed, fg, bg)
                 paint.textAlign = Paint.Align.CENTER
-                paint.textSize = 10f
+                paint.textSize = 14f
                 paint.color = fg
                 canvas.drawText(earth.designation.take(14), cx, 246f, paint)
-                canvas.drawText(state.statusLabel(state.statusOf(earth)), cx, 260f, paint)
+                canvas.drawText(state.statusLabel(state.statusOf(earth)), cx, 262f, paint)
                 if (selected) {
                     canvas.drawLine(cx - 28f, 266f, cx + 28f, 266f, paint)
                     canvas.drawText("[", cx - 36f, 246f, paint)
@@ -433,9 +455,9 @@ class TvaSimView(private val context: Context) {
             }
             paint.textAlign = Paint.Align.LEFT
             val earth = state.selected()
-            paint.textSize = 12f
-            canvas.drawText(earth.name() + "  //  " + earth.nexus().take(48), 52f, 300f, paint)
-            paint.textSize = 11f
+            paint.textSize = 14f
+            canvas.drawText(earth.name() + "  //  " + earth.nexus().take(46), 52f, 300f, paint)
+            paint.textSize = 14f
             canvas.drawText(earth.canonLabel() + "  " + earth.characters().take(42), 52f, 320f, paint)
         }
 
@@ -449,16 +471,11 @@ class TvaSimView(private val context: Context) {
         private fun drawArchive(canvas: Canvas, fg: Int, bg: Int) {
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 15f
-            canvas.drawText(
-                L10n.archive() + "  ${state.filter.name}  ${state.earths.size}",
-                52f,
-                78f,
-                paint
-            )
+            paint.textSize = 16f
+            canvas.drawText(L10n.archive(), 52f, 78f, paint)
             val rows = state.earths
             paint.typeface = Typeface.MONOSPACE
-            paint.textSize = 12f
+            paint.textSize = 14f
             if (rows.isEmpty()) {
                 canvas.drawText(L10n.t("NO FILES", "TIADA FAIL"), 52f, 110f, paint)
             } else {
@@ -468,14 +485,14 @@ class TvaSimView(private val context: Context) {
                     val selected = pageStart + i == state.selectedIndex
                     val mark = if (selected) "> " else "  "
                     canvas.drawText(
-                        "$mark${earth.designation}  ${earth.name()}  ${state.statusLabel(state.statusOf(earth))}".take(52),
+                        "$mark${earth.designation}  ${earth.name()}  ${state.statusLabel(state.statusOf(earth))}".take(56),
                         52f,
                         100f + i * 22f,
                         paint
                     )
                     if (selected) canvas.drawLine(52f, 104f + i * 22f, 460f, 104f + i * 22f, paint)
                 }
-                paint.textSize = 11f
+                paint.textSize = 14f
                 canvas.drawText(L10n.t("OK OPENS CASE FILE", "OK BUKA FAIL KES"), 52f, 286f, paint)
                 canvas.drawText(L10n.t("READ ALL FILES", "BACA SEMUA FAIL"), 52f, 304f, paint)
             }
@@ -483,25 +500,24 @@ class TvaSimView(private val context: Context) {
 
         private fun drawDetail(canvas: Canvas, fg: Int, bg: Int) {
             val earth = state.selected()
-            val lines = CaseFiles.lines(earth, state.statusLabel(state.statusOf(earth)))
             paint.color = fg
-            paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 13f
-            canvas.drawText("CASE FILE  ${state.selectedIndex + 1}/${state.earths.size}", 52f, 76f, paint)
             paint.typeface = Typeface.MONOSPACE
-            paint.textSize = 12f
-            val visible = 14
+            paint.textSize = 16f
+            val charW = paint.measureText("M").coerceAtLeast(8f)
+            val cols = ((width - 72f) / charW).toInt().coerceIn(64, 90)
+            val lines = CaseFiles.lines(earth, state.statusLabel(state.statusOf(earth)), cols)
+            val visible = 15
             val start = state.caseScroll.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
             lines.drop(start).take(visible).forEachIndexed { i, line ->
-                paint.typeface = if (i + start <= 1) Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) else Typeface.MONOSPACE
-                canvas.drawText(line.take(56), 52f, 96f + i * 16f, paint)
+                paint.typeface = if (i + start <= 2) Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) else Typeface.MONOSPACE
+                canvas.drawText(line, 40f, 76f + i * 20f, paint)
             }
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 11f
-            canvas.drawText(L10n.openInRsvp(), 52f, height - 78f, paint)
-            canvas.drawText(L10n.t("READ ALL FILES", "BACA SEMUA FAIL"), 220f, height - 78f, paint)
+            paint.textSize = 14f
+            canvas.drawText(L10n.openInRsvp(), 48f, height - 78f, paint)
+            canvas.drawText(L10n.t("READ ALL FILES", "BACA SEMUA FAIL"), 250f, height - 78f, paint)
             paint.typeface = Typeface.MONOSPACE
-            canvas.drawText(L10n.t("L/R NEXT FILE   TAP TO SCROLL", "KIRI/KANAN FAIL  KETIK SKROL"), 52f, height - 64f, paint)
+            canvas.drawText(L10n.t("L/R NEXT FILE   TAP TO SCROLL", "KIRI/KANAN FAIL  KETIK SKROL"), 48f, height - 62f, paint)
         }
 
         private fun drawIncursion(canvas: Canvas, fg: Int, bg: Int) {
@@ -524,7 +540,7 @@ class TvaSimView(private val context: Context) {
             paint.textSize = 14f
             canvas.drawText(pair.first.designation, width * 0.32f, height * 0.50f + 96f, paint)
             canvas.drawText(pair.second.designation, width * 0.68f, height * 0.50f + 96f, paint)
-            paint.textSize = 11f
+            paint.textSize = 14f
             canvas.drawText(L10n.t("LEFT / BACK RETURNS", "KIRI / BACK KEMBALI"), width / 2f, height * 0.50f + 118f, paint)
             paint.textAlign = Paint.Align.LEFT
         }
@@ -541,6 +557,7 @@ class TvaSimView(private val context: Context) {
                 date2022 = L10n.t("2022 MULTIVERSE", "2022 MULTIVERSE"),
                 date2026 = L10n.t("2026 DOOMSDAY", "2026 DOOMSDAY"),
                 earthIds = state.earths.map { it.id },
+                selectedId = state.selected().id,
                 grow = grow,
                 converge = state.converge
             )
@@ -557,10 +574,12 @@ class TvaSimView(private val context: Context) {
             val selectedId = state.selected().id
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 13f
+            paint.textSize = 14f
             paint.textAlign = Paint.Align.LEFT
-            canvas.drawText(L10n.timeDoor() + "  //  " + state.filter.name + "  ${state.earths.size}", 52f, 76f, paint)
+            canvas.drawText(L10n.timeDoor() + "  //  " + L10n.sacredTimeline(), 52f, 76f, paint)
 
+            stroke(canvas, scene.trunk, 5.4f, fg)
+            dither(canvas, scene.trunk, 5.4f, fg)
             scene.twigs.forEach { stroke(canvas, it, 1f, fg) }
             scene.branches.filter { it.earthId != selectedId }.forEach { branch ->
                 val flicker = branch.earthId == state.flickerId && state.chronoStep % 2 == 0
@@ -574,30 +593,29 @@ class TvaSimView(private val context: Context) {
                 dither(canvas, branch.points, branch.thickness + 2f, fg)
             }
             scene.branches.forEach { branch ->
+                val flicker = branch.earthId == state.flickerId && state.chronoStep % 2 == 0 && branch.earthId != selectedId
+                if (flicker) return@forEach
                 if (branch.pruned) drawBurn(canvas, branch.points.last(), fg)
-                if (branch.earthId == selectedId) {
-                    drawBranchLabel(canvas, branch, true, fg, bg)
-                }
+                drawBranchLabel(canvas, branch, branch.earthId == selectedId, fg, bg)
+            }
+            paint.typeface = Typeface.MONOSPACE
+            paint.textSize = 14f
+            paint.textAlign = Paint.Align.LEFT
+            scene.dates.forEach { (label, at) ->
+                val textW = paint.measureText(label)
+                paint.color = bg
+                canvas.drawRect(at.x - 2f, at.y - 13f, at.x + textW + 3f, at.y + 3f, paint)
+                paint.color = fg
+                canvas.drawText(label, at.x, at.y, paint)
             }
             val now = TimeDoorLayout.nowPoint(scene, state.nowFrac)
             paint.color = fg
             paint.style = Paint.Style.STROKE
-            canvas.drawCircle(now.x, now.y, 6f, paint)
+            canvas.drawCircle(now.x + 16f, now.y, 6f, paint)
             paint.style = Paint.Style.FILL
-            paint.textSize = 10f
-            canvas.drawText("NOW", now.x + 8f, now.y, paint)
+            paint.textSize = 14f
+            canvas.drawText("NOW", now.x + 26f, now.y + 4f, paint)
             drawIncursionTips(canvas, scene, fg)
-            paint.color = fg
-            paint.textAlign = Paint.Align.LEFT
-            paint.textSize = 10f
-            paint.typeface = Typeface.MONOSPACE
-            val trunkX = scene.trunk[scene.trunk.size / 2].x
-            scene.dates.forEach { (label, at) ->
-                canvas.drawText(label, at.x, at.y, paint)
-                if (at.x < trunkX) {
-                    canvas.drawLine(at.x + paint.measureText(label) + 6f, at.y - 3f, trunkX - 10f, at.y - 3f, paint)
-                }
-            }
             if (state.doorPhase == DoorPhase.CUT) {
                 paint.textSize = 14f
                 paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
@@ -676,26 +694,30 @@ class TvaSimView(private val context: Context) {
             fg: Int,
             bg: Int
         ) {
-            val earth = state.earths.firstOrNull { it.id == branch.earthId } ?: return
-            val text = earth.designation.removePrefix("EARTH-")
-            paint.textSize = if (selected) 11f else 9f
+            val earth = state.earths.firstOrNull { it.id == branch.earthId }
+                ?: com.tempadrsvp.eink.tva.EarthCatalog.earths.firstOrNull { it.id == branch.earthId }
+                ?: return
+            val text = shortBranchLabel(earth)
+            paint.textSize = if (selected) 15f else 14f
             paint.typeface = Typeface.create(Typeface.MONOSPACE, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            val left = branch.earthId in setOf("e96283", "e120703", "e688", "e121698", "e82111", "e21818", "e89521", "e199999")
+            val left = branch.leftLabel
             paint.textAlign = if (left) Paint.Align.RIGHT else Paint.Align.LEFT
-            val w = paint.measureText(text) + 4f
-            val x = branch.label.x
-            val y = branch.label.y
-            paint.color = fg
+            val w = paint.measureText(text) + 6f
+            var x = branch.label.x
+            var y = branch.label.y.coerceIn(112f, height - 128f)
+            if (left) x = x.coerceAtLeast(w + 52f) else x = x.coerceAtMost(width - w - 18f)
+            val boxLeft = if (left) x - w else x - 3f
+            paint.color = if (selected) fg else bg
+            canvas.drawRect(boxLeft, y - 12f, boxLeft + w, y + 3f, paint)
+            paint.color = if (selected) bg else fg
             canvas.drawText(text, x, y, paint)
-            if (selected) {
-                val boxLeft = if (left) x - w else x - 2f
-                canvas.drawLine(boxLeft, y + 3f, boxLeft + w, y + 3f, paint)
-            }
             paint.textAlign = Paint.Align.LEFT
+            paint.color = fg
         }
 
         private fun drawIncursionTips(canvas: Canvas, scene: TimeDoorLayout.Scene, fg: Int) {
             val pair = scene.branches.filter { it.earthId == "e616" || it.earthId == "e828" }
+            if (pair.size < 2) return
             if (pair.any { it.pruned && it.earthId == "e828" }) return
             paint.color = fg
             paint.style = Paint.Style.STROKE
@@ -725,11 +747,11 @@ class TvaSimView(private val context: Context) {
             paint.style = Paint.Style.FILL
             paint.textAlign = Paint.Align.LEFT
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 12f
+            paint.textSize = 14f
             val status = state.statusLabel(state.statusOf(earth))
             canvas.drawText("${earth.designation}  ${earth.name()}  $status", 56f, top + 18f, paint)
             paint.typeface = Typeface.MONOSPACE
-            paint.textSize = 11f
+            paint.textSize = 14f
             CaseFiles.wrap(earth.nexus(), 68).take(1).forEachIndexed { i, line ->
                 canvas.drawText(line, 56f, top + 34f + i * 14f, paint)
             }
@@ -742,15 +764,15 @@ class TvaSimView(private val context: Context) {
             val entry = entries[state.guideIndex.coerceIn(0, entries.lastIndex)]
             paint.color = fg
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 14f
+            paint.textSize = 15f
             canvas.drawText(L10n.guidebook(), 52f, 76f, paint)
-            canvas.drawText(entry.title().take(48), 52f, 96f, paint)
+            canvas.drawText(entry.title().take(52), 52f, 96f, paint)
             paint.typeface = Typeface.MONOSPACE
-            paint.textSize = 12f
-            CaseFiles.wrap(entry.body(), 52).take(12).forEachIndexed { i, line ->
-                canvas.drawText(line, 52f, 118f + i * 16f, paint)
+            paint.textSize = 14f
+            CaseFiles.wrap(entry.body(), 58).take(12).forEachIndexed { i, line ->
+                canvas.drawText(line, 52f, 118f + i * 17f, paint)
             }
-            paint.textSize = 11f
+            paint.textSize = 14f
             canvas.drawText("${state.guideIndex + 1} / ${entries.size}", 52f, height - 88f, paint)
         }
 
@@ -765,62 +787,89 @@ class TvaSimView(private val context: Context) {
             canvas.drawText(L10n.confirmIdentity(), 72f, 92f, paint)
             canvas.drawText(L10n.variantDetected(), 72f, 114f, paint)
             drawGlobe(canvas, 150f, 220f, 54f, state.globeStep, earth.globeSeed, fg, bg)
-            paint.textSize = 13f
+            paint.textSize = 14f
             canvas.drawText(earth.designation, 230f, 180f, paint)
             paint.typeface = Typeface.MONOSPACE
             canvas.drawText(earth.name(), 230f, 202f, paint)
             canvas.drawText(state.statusLabel(state.statusOf(earth)), 230f, 224f, paint)
-            canvas.drawText(earth.source().take(40), 230f, 246f, paint)
-            canvas.drawText("FILE  TVA-${earth.globeSeed}", 230f, 268f, paint)
+            canvas.drawText(earth.source().take(42), 230f, 246f, paint)
+            canvas.drawText(earth.canonLabel(), 230f, 268f, paint)
         }
 
         private fun drawChrono(canvas: Canvas, fg: Int, bg: Int) {
             val earth = state.selected()
             paint.color = fg
-            canvas.drawRect(48f, 64f, width - 12f, 86f, paint)
+            canvas.drawRect(48f, 64f, width - 12f, 90f, paint)
             paint.color = bg
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            paint.textSize = 13f
-            val banner = if (state.pruneNow) "PRUNE NOW    ${earth.designation}" else "LINE IMMINENT    ${L10n.redline()}"
-            canvas.drawText(banner, width / 2f, 80f, paint)
+            paint.textSize = 15f
+            canvas.drawText(L10n.redline(), width / 2f, 82f, paint)
             paint.color = fg
             paint.textAlign = Paint.Align.LEFT
-            paint.textSize = 22f
-            canvas.drawText("%.2f".format(state.chronoUnits), 60f, 118f, paint)
-            paint.textSize = 11f
-            canvas.drawText("UNITS  ${earth.designation}", 60f, 134f, paint)
-            paint.style = Paint.Style.STROKE
-            canvas.drawRect(56f, 146f, width - 24f, height - 110f, paint)
-            paint.style = Paint.Style.FILL
-            val left = 70f
-            val right = width - 40f
-            val base = height - 130f
-            val redY = base - 78f
-            canvas.drawLine(left, base, right, base, paint)
-            paint.strokeWidth = 1.5f
-            canvas.drawLine(left, redY, right, redY, paint)
-            paint.textSize = 10f
-            canvas.drawText("REDLINE", right - 58f, redY - 4f, paint)
-            val samples = state.chronoHistory.size
-            var prevX = left
-            var prevY = base - 12f
-            for (i in 0 until samples) {
-                val x = left + i * ((right - left) / samples)
-                val sample = state.chronoHistory[i]
-                val wobble = ((earth.globeSeed + i * 7 + state.chronoStep) % 7)
-                val y = (base - 10f - (sample / 2.40f) * 96f - wobble).coerceAtMost(base - 4f)
-                canvas.drawLine(prevX, prevY, x, y, paint)
-                prevX = x
-                prevY = y
+            paint.textSize = 26f
+            canvas.drawText("%.2f".format(state.chronoUnits), 58f, 122f, paint)
+            paint.textSize = 14f
+            canvas.drawText("UNITS  ${earth.designation}", 58f, 140f, paint)
+
+            val plotLeft = 96f
+            val plotRight = width - 28f
+            val plotTop = 152f
+            val plotBottom = height - 112f
+            val base = plotBottom - 10f
+            val topUnit = 2.50f
+            fun yFor(units: Float): Float {
+                val t = (units / topUnit).coerceIn(0f, 1f)
+                return base - t * (base - plotTop - 16f)
             }
-            val nowY = (base - 10f - (state.chronoUnits / 2.40f) * 96f).coerceAtMost(base - 4f)
             paint.style = Paint.Style.STROKE
-            canvas.drawCircle(prevX, nowY, 4f, paint)
+            paint.strokeWidth = 1.5f
+            canvas.drawRect(52f, plotTop, width - 16f, plotBottom, paint)
             paint.style = Paint.Style.FILL
-            paint.textSize = 11f
-            canvas.drawText("TIMELINE MAG: ${state.timelineMag()}", 56f, height - 96f, paint)
-            canvas.drawText("TIMELINE SEGMENT: ${state.timelineSegment()}", 56f, height - 82f, paint)
+            paint.textSize = 14f
+            paint.typeface = Typeface.MONOSPACE
+            listOf(0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f).forEach { mark ->
+                val y = yFor(mark)
+                canvas.drawLine(plotLeft - 8f, y, plotLeft, y, paint)
+                paint.textAlign = Paint.Align.RIGHT
+                canvas.drawText("%.1f".format(mark), plotLeft - 12f, y + 4f, paint)
+                paint.textAlign = Paint.Align.LEFT
+            }
+            paint.strokeWidth = 2.6f
+            canvas.drawLine(plotLeft, base, plotRight, base, paint)
+
+            val redLow = yFor(2.08f)
+            val redHigh = yFor(2.46f)
+            paint.color = fg
+            paint.style = Paint.Style.FILL
+            canvas.drawRect(plotLeft, redHigh, plotRight, redLow, paint)
+            paint.color = bg
+            var hx = plotLeft + 2f
+            while (hx < plotRight - 2f) {
+                canvas.drawLine(hx, redLow - 2f, hx + 10f, redHigh + 2f, paint)
+                hx += 9f
+            }
+            paint.color = fg
+            paint.textSize = 14f
+            paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            canvas.drawText("REDLINE", plotRight - 78f, redHigh - 6f, paint)
+
+            // Loki chronomonitor: a long baseline, then one steep branch to the live units.
+            val kink = plotLeft + (plotRight - plotLeft) * 0.74f
+            val tipX = plotRight - 22f
+            val tipY = yFor(state.chronoUnits)
+            paint.strokeWidth = 4.2f
+            paint.style = Paint.Style.STROKE
+            canvas.drawLine(plotLeft, base, kink, base, paint)
+            canvas.drawLine(kink, base, tipX, tipY, paint)
+            paint.strokeWidth = 2.2f
+            canvas.drawCircle(tipX, tipY, 6f, paint)
+            paint.style = Paint.Style.FILL
+            paint.strokeWidth = 1f
+            paint.textSize = 14f
+            paint.typeface = Typeface.MONOSPACE
+            canvas.drawText("TIMELINE MAG: ${state.timelineMag()}", 56f, height - 94f, paint)
+            canvas.drawText("TIMELINE SEGMENT: ${state.timelineSegment()}", 56f, height - 76f, paint)
         }
 
         private fun drawProgress(canvas: Canvas, label: String, fg: Int, bg: Int) {
@@ -869,7 +918,7 @@ class TvaSimView(private val context: Context) {
             canvas.drawRect(width - 118f, 64f, width - 16f, 86f, paint)
             paint.color = bg
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 10f
+            paint.textSize = 14f
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             canvas.drawText("INCURSION", width - 67f, 79f, paint)
             paint.textAlign = Paint.Align.LEFT
@@ -887,7 +936,7 @@ class TvaSimView(private val context: Context) {
             canvas.drawLine(10f, top, width - 10f, top, paint)
             val slot = (width - 20f) / labels.size
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 12f
+            paint.textSize = 14f
             paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             labels.forEachIndexed { i, label ->
                 val left = 10f + i * slot
@@ -906,7 +955,7 @@ class TvaSimView(private val context: Context) {
 
         private fun drawFooter(canvas: Canvas, fg: Int) {
             paint.color = fg
-            paint.textSize = 10f
+            paint.textSize = 14f
             paint.typeface = Typeface.MONOSPACE
             val date = SimpleDateFormat("MM.dd.yyyy", Locale.US).format(Date())
             val coords = state.telemetry().coordinates
@@ -920,46 +969,70 @@ class TvaSimView(private val context: Context) {
         private fun drawGlobe(canvas: Canvas, cx: Float, cy: Float, r: Float, step: Int, seed: Int, fg: Int, bg: Int) {
             paint.color = fg
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.5f
+            paint.strokeWidth = 1.6f
             canvas.drawCircle(cx, cy, r, paint)
-            val shift = (step % TvaSimState.GLOBE_STEPS) / TvaSimState.GLOBE_STEPS.toFloat()
-            for (i in 0..4) {
-                val lat = -0.7f + i * 0.35f
-                val yy = cy + lat * r
-                val half = kotlin.math.sqrt((r * r - (yy - cy) * (yy - cy)).coerceAtLeast(0f))
-                canvas.drawLine(cx - half, yy, cx + half, yy, paint)
-            }
-            for (m in 0 until 6) {
-                val phase = (m / 6f + shift) * Math.PI * 2.0
+            val rot = (step % TvaSimState.GLOBE_STEPS) / TvaSimState.GLOBE_STEPS.toFloat() * 360f + (seed % 40)
+            paint.strokeWidth = 1f
+            listOf(-60f, -30f, 0f, 30f, 60f).forEach { lat ->
                 val path = android.graphics.Path()
                 var started = false
-                for (a in -16..16) {
-                    val lat = a / 16.0 * Math.PI / 2.0
-                    val x = cx + (r * cos(lat) * sin(phase)).toFloat()
-                    val y = cy + (r * sin(lat)).toFloat()
+                for (lon in 0..360 step 8) {
+                    val pt = projectGlobe(cx, cy, r, lat, lon.toFloat(), rot) ?: continue
                     if (!started) {
-                        path.moveTo(x, y)
+                        path.moveTo(pt.first, pt.second)
                         started = true
-                    } else path.lineTo(x, y)
+                    } else path.lineTo(pt.first, pt.second)
+                }
+                if (started) canvas.drawPath(path, paint)
+            }
+            for (m in 0 until 8) {
+                val lon = m * 45f
+                val path = android.graphics.Path()
+                var started = false
+                for (a in -80..80 step 6) {
+                    val pt = projectGlobe(cx, cy, r, a.toFloat(), lon, rot) ?: continue
+                    if (!started) {
+                        path.moveTo(pt.first, pt.second)
+                        started = true
+                    } else path.lineTo(pt.first, pt.second)
+                }
+                if (started) canvas.drawPath(path, paint)
+            }
+            paint.strokeWidth = 1.8f
+            CONTINENTS.forEach { coast ->
+                val path = android.graphics.Path()
+                var started = false
+                coast.forEach { (lat, lon) ->
+                    val pt = projectGlobe(cx, cy, r, lat, lon, rot)
+                    if (pt == null) {
+                        started = false
+                    } else if (!started) {
+                        path.moveTo(pt.first, pt.second)
+                        started = true
+                    } else {
+                        path.lineTo(pt.first, pt.second)
+                    }
                 }
                 canvas.drawPath(path, paint)
             }
             paint.style = Paint.Style.FILL
-            var py = (cy - r + 4f).toInt()
-            while (py < cy + r - 4f) {
-                var px = (cx - r + 4f).toInt()
-                while (px < cx + r - 4f) {
-                    val dx = px - cx
-                    val dy = py - cy
-                    if (dx * dx + dy * dy < (r - 3f) * (r - 3f)) {
-                        val n = (px * 13 + py * 7 + seed + step * 17) and 7
-                        if (n == 0 || n == 3) canvas.drawPoint(px.toFloat(), py.toFloat(), paint)
-                    }
-                    px += 3
-                }
-                py += 3
-            }
-            paint.style = Paint.Style.FILL
+            paint.strokeWidth = 1f
+        }
+
+        private fun projectGlobe(cx: Float, cy: Float, r: Float, latDeg: Float, lonDeg: Float, rotDeg: Float): Pair<Float, Float>? {
+            val lat = Math.toRadians(latDeg.toDouble())
+            val lon = Math.toRadians((lonDeg + rotDeg).toDouble())
+            val x = cos(lat) * sin(lon)
+            val z = cos(lat) * cos(lon)
+            if (z < 0.02) return null
+            val y = sin(lat)
+            return (cx + (x * r).toFloat()) to (cy - (y * r).toFloat())
+        }
+
+        private fun shortBranchLabel(earth: EarthRecord): String {
+            val raw = earth.designation.removePrefix("EARTH-")
+            if (!raw.startsWith("UNNUMBERED")) return raw.take(10)
+            return earth.name().split(' ').firstOrNull()?.take(10) ?: "UNNUM"
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1110,9 +1183,9 @@ class TvaSimView(private val context: Context) {
                 changed()
                 return
             }
-            if (state.screen == TvaScreen.MONITOR && y in 176f..270f) {
+            if (state.screen == TvaScreen.MONITOR && y in 176f..260f && x < 318f) {
                 val list = state.earths
-                val start = (state.selectedIndex - 1).coerceIn(0, (list.size - 5).coerceAtLeast(0))
+                val start = (state.selectedIndex - 1).coerceIn(0, (list.size - 4).coerceAtLeast(0))
                 val row = ((y - 176f) / 16f).toInt()
                 val index = start + row
                 if (index in list.indices) {
@@ -1121,7 +1194,7 @@ class TvaSimView(private val context: Context) {
                 }
                 return
             }
-            if (state.screen == TvaScreen.MONITOR && x > width * 0.54f) {
+            if (state.screen == TvaScreen.MONITOR && x > 318f) {
                 state.stepEarth(1)
                 changed()
                 return
@@ -1200,10 +1273,18 @@ class TvaSimView(private val context: Context) {
 
     companion object {
         const val FILTER_LEFT = 48f
-        const val FILTER_SLOT = 118f
+        const val FILTER_SLOT = 128f
         const val FILTER_TOP = 40f
         const val FILTER_BOTTOM = 60f
         const val STRIP_TOP = 68f
         const val STRIP_SLOT = 48f
+
+        private val CONTINENTS = listOf(
+            listOf(70f to -140f, 72f to -100f, 68f to -80f, 60f to -70f, 52f to -56f, 48f to -54f, 45f to -64f, 42f to -70f, 30f to -82f, 25f to -80f, 18f to -88f, 15f to -92f, 22f to -106f, 32f to -117f, 48f to -124f, 58f to -136f, 70f to -140f),
+            listOf(12f to -72f, 8f to -62f, 4f to -52f, -5f to -35f, -15f to -39f, -23f to -42f, -35f to -58f, -46f to -68f, -54f to -68f, -52f to -74f, -40f to -73f, -18f to -70f, -5f to -80f, 8f to -77f, 12f to -72f),
+            listOf(36f to -6f, 32f to 10f, 31f to 32f, 22f to 36f, 12f to 44f, 2f to 42f, -12f to 40f, -26f to 33f, -34f to 26f, -34f to 18f, -18f to 12f, -5f to 9f, 5f to 2f, 6f to -4f, 14f to -17f, 21f to -17f, 28f to -13f, 36f to -6f),
+            listOf(36f to -6f, 43f to -9f, 48f to -5f, 51f to 2f, 54f to 8f, 58f to 12f, 62f to 28f, 70f to 40f, 72f to 70f, 70f to 100f, 66f to 140f, 60f to 160f, 52f to 142f, 42f to 132f, 35f to 128f, 22f to 114f, 10f to 106f, 8f to 98f, 16f to 96f, 22f to 88f, 22f to 70f, 25f to 62f, 26f to 56f, 30f to 48f, 36f to 36f, 41f to 28f, 36f to 22f, 38f to 16f, 41f to 12f, 44f to 8f, 43f to 3f, 36f to -6f),
+            listOf(-12f to 132f, -14f to 142f, -18f to 146f, -28f to 153f, -38f to 148f, -38f to 140f, -32f to 128f, -22f to 114f, -16f to 124f, -12f to 132f)
+        )
     }
 }

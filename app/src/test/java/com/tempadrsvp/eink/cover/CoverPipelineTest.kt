@@ -66,24 +66,24 @@ class CoverPipelineTest {
             BookIdentity("Project Hail Mary", "Andy Weir", "") to 12455001,
             BookIdentity("No Longer Human", "Osamu Dazai", "") to 15142271,
             BookIdentity("Nineteen Eighty-Four", "George Orwell", "") to 15286255,
-            BookIdentity("The Odyssey", "Homer", "") to 99935,
+            BookIdentity("The Odyssey", "Homer", "") to 8100018,
             BookIdentity("Crime and Punishment", "Fyodor Dostoyevsky", "") to 9411898,
-            BookIdentity("Wuthering Heights", "Emily Bronte", "") to 109038,
-            BookIdentity("The Financier", "Theodore Dreiser", "") to 8293120,
+            BookIdentity("Wuthering Heights", "Emily Bronte", "") to 14750745,
+            BookIdentity("The Financier", "Theodore Dreiser", "") to 11618889,
             BookIdentity("The Prince", "Niccolo Machiavelli", "") to 15283552,
             BookIdentity("The Art of War", "Sunzi", "") to 859604,
-            BookIdentity("Frankenstein", "Mary Wollstonecraft Shelley", "") to 109033,
+            BookIdentity("Frankenstein", "Mary Wollstonecraft Shelley", "") to 15266215,
             BookIdentity("The Strange Case of Dr. Jekyll and Mr. Hyde", "Robert Louis Stevenson", "") to 109055,
-            BookIdentity("Murder Must Advertise", "Dorothy L. Sayers", "") to 2394680,
-            BookIdentity("The Turn of the Screw", "Henry James", "") to 295548,
+            BookIdentity("Murder Must Advertise", "Dorothy L. Sayers", "") to 13911352,
+            BookIdentity("The Turn of the Screw", "Henry James", "") to 181493,
             BookIdentity("The Man Who Was Thursday", "G. K. Chesterton", "") to 6997088,
             BookIdentity("Free Culture", "Lawrence Lessig", "") to 111093,
-            BookIdentity("Brave New World Revisited", "Aldous Huxley", "") to 41918,
-            BookIdentity("Finnegans Wake", "James Joyce", "") to 9328435,
-            BookIdentity("The War of the Worlds", "H. G. Wells", "") to 2422979,
-            BookIdentity("The Time Machine", "H. G. Wells", "") to 109075,
+            BookIdentity("Brave New World Revisited", "Aldous Huxley", "") to 15185160,
+            BookIdentity("Finnegans Wake", "James Joyce", "") to 15406966,
+            BookIdentity("The War of the Worlds", "H. G. Wells", "") to 14265131,
+            BookIdentity("The Time Machine", "H. G. Wells", "") to 9009316,
             BookIdentity("The Fall of the House of Usher", "Edgar Allan Poe", "") to 11695570,
-            BookIdentity("Utopia", "Thomas More", "") to 104340,
+            BookIdentity("Utopia", "Thomas More", "") to 13182727,
             BookIdentity("The Beginning of Infinity", "David Deutsch", "") to 10870600
         )
         assertEquals(23, rows.size)
@@ -94,6 +94,9 @@ class CoverPipelineTest {
         }
         assertTrue(CoverLookup.keepOriginalTitle("Dark Reign - Fantastic Four 01"))
         assertTrue(!CoverLookup.titleMatches("the little prince", "the prince"))
+        val (fw, fh) = CoverProcessor.fitInside(200, 100, 80, 80)
+        assertEquals(80, fw)
+        assertEquals(40, fh)
     }
 
     @Test

@@ -167,7 +167,7 @@ object L10n {
     fun sectionKeys(): String = t("KEYS", "KEKUNCI")
     fun onboardingStep(step: Int, total: Int = 4): String =
         t("STEP $step / $total", "LANGKAH $step / $total")
-    fun versionLabel(): String = "TemPad RSVP  v5.2.3"
+    fun versionLabel(): String = "TemPad RSVP  v5.2.4"
     fun bookmarks(): String = t("BOOKMARKS", "PENANDA")
     fun bookmark(): String = t("BOOKMARK", "PENANDA")
     fun chapters(): String = t("CHAPTERS", "BAB")

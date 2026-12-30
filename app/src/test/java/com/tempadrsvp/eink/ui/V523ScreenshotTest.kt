@@ -5,6 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
+import com.tempadrsvp.eink.cover.CoverCache
+import com.tempadrsvp.eink.cover.CoverExtractor
+import com.tempadrsvp.eink.cover.CoverFrame
+import com.tempadrsvp.eink.cover.CoverHttp
+import com.tempadrsvp.eink.cover.CoverLookup
+import com.tempadrsvp.eink.cover.CoverStamp
+import com.tempadrsvp.eink.cover.CoverStyle
 import com.tempadrsvp.eink.parse.BookDocument
 import com.tempadrsvp.eink.storage.ShelfBook
 import com.tempadrsvp.eink.parse.SourceType
@@ -45,37 +52,82 @@ class V523ScreenshotTest {
 
         sim.state.open(TvaScreen.MONITOR)
         sim.state.setFilter(EarthFilter.MCU)
-        save(monitor, File(out, "v523-filters.png"), docs)
+        save(monitor, File(out, "v524-monitor.png"), docs)
 
         sim.state.open(TvaScreen.CHRONO)
         sim.state.resetChrono()
         repeat(48) { sim.state.tickMotion(IncursionFreq.CHAOS) }
-        save(monitor, File(out, "v523-redline.png"), docs)
+        save(monitor, File(out, "v524-redline.png"), docs)
 
         sim.state.openTimeDoor()
         sim.state.skipDoorToGrown()
-        repeat(6) { sim.state.tickMotion(IncursionFreq.CALM) }
-        save(monitor, File(out, "v523-timedoor.png"), docs)
+        save(monitor, File(out, "v524-timedoor.png"), docs)
+
+        sim.state.setFilter(EarthFilter.COMICS)
+        sim.state.openTimeDoor()
+        sim.state.skipDoorToGrown()
+        save(monitor, File(out, "v524-timedoor-comics.png"), docs)
+        sim.state.setFilter(EarthFilter.MCU)
+        sim.state.selectId("e617")
+        sim.state.openTimeDoor()
+        sim.state.skipDoorToGrown()
+        save(monitor, File(out, "v524-timedoor-window.png"), docs)
+        sim.state.selectId("e616")
 
         sim.state.openArchive()
         sim.state.openDetail()
-        save(monitor, File(out, "v523-casefile.png"), docs)
+        save(monitor, File(out, "v524-casefile.png"), docs)
+        com.tempadrsvp.eink.i18n.L10n.set(com.tempadrsvp.eink.i18n.L10n.BM)
+        sim.show(Palette.LIGHT)
+        save(monitor, File(out, "v524-casefile-bm.png"), docs)
+        com.tempadrsvp.eink.i18n.L10n.set(com.tempadrsvp.eink.i18n.L10n.EN)
+        sim.show(Palette.LIGHT)
 
         val shelf = BookShelfView(context)
         shelf.palette = Palette.LIGHT
-        shelf.items = listOf(
-            ShelfItem(ShelfBook("/tmp/a", "The Disappearers", "EPUB", SourceType.EPUB, 1, 1), null, "NEW", "Marlon James"),
-            ShelfItem(ShelfBook("/tmp/b", "Project Hail Mary", "EPUB", SourceType.EPUB, 1, 1), null, "12%  P3/40", "Andy Weir"),
-            ShelfItem(ShelfBook("/tmp/c", "The Odyssey", "EPUB", SourceType.EPUB, 1, 1), null, "NEW", "Homer"),
-            ShelfItem(ShelfBook("/tmp/d", "Dark Reign - Fantastic Four 01", "EPUB", SourceType.EPUB, 1, 1), null, "NEW", "Marvel")
-        )
+        shelf.items = shelfItems(context)
         layout(shelf)
-        save(shelf, File(out, "v523-shelf.png"), docs)
+        save(shelf, File(out, "v524-shelf.png"), docs)
 
-        assertTrue(File(out, "v523-filters.png").length() > 100)
-        assertTrue(File(out, "v523-redline.png").length() > 100)
-        assertTrue(File(out, "v523-timedoor.png").length() > 100)
-        assertTrue(File(out, "v523-casefile.png").length() > 100)
+        assertTrue(File(out, "v524-monitor.png").length() > 100)
+        assertTrue(File(out, "v524-redline.png").length() > 100)
+        assertTrue(File(out, "v524-timedoor.png").length() > 100)
+        assertTrue(File(out, "v524-casefile.png").length() > 100)
+        assertTrue(File(out, "v524-shelf.png").length() > 100)
+    }
+
+    private fun shelfItems(context: Application): List<ShelfItem> {
+        val cache = CoverCache(context, CoverLookup(object : CoverHttp {
+            override fun get(url: String): ByteArray? = null
+        }))
+        val rows = listOf(
+            Triple("The Disappearers", "Marlon James", "01.jpg"),
+            Triple("Project Hail Mary", "Andy Weir", "02.jpg"),
+            Triple("The Odyssey", "Homer", "05.jpg"),
+            Triple("Dark Reign - Fantastic Four 01", "Marvel", "")
+        )
+        return rows.mapIndexed { index, (title, author, file) ->
+            val cover = if (file.isBlank()) {
+                CoverFrame.wrap(null, title, author, "BK-%03d".format(index + 1), CoverStamp.NEW, title.hashCode(), 107, 150)
+            } else framedCover(cache, title, author, file, index)
+            ShelfItem(
+                ShelfBook("/tmp/$index", title, "EPUB", SourceType.EPUB, 1, 1),
+                cover,
+                if (index == 1) "12%  P3/40" else "NEW",
+                author
+            )
+        }
+    }
+
+    private fun framedCover(cache: CoverCache, title: String, author: String, file: String, index: Int): Bitmap? {
+        val src = File("/tmp/cover-src", file)
+        if (!src.isFile) return null
+        val decoded = CoverExtractor.decodeDownscaled(src.readBytes()) ?: return null
+            val processed = cache.processArt(decoded, CoverStyle.FS, CoverFrame.artBoxW(107), CoverFrame.artBoxH(150))
+        val framed = CoverFrame.wrap(processed, title, author, "BK-%03d".format(index + 1), CoverStamp.NEW, title.hashCode(), 107, 150)
+        decoded.recycle()
+        processed.recycle()
+        return framed
     }
 
     private fun layout(view: View) {

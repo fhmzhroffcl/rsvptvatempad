@@ -287,7 +287,8 @@ class V523ClickAuditTest {
             date2012 = "2012",
             date2022 = "2022",
             date2026 = "2026",
-            earthIds = sim.state.earths.map { it.id }
+            earthIds = sim.state.earths.map { it.id },
+            selectedId = sim.state.selected().id
         )
         val other = scene.branches.first { it.earthId != sim.state.selected().id }
         val tip = other.points.first { it.y < 350f }

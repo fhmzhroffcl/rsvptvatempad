@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.tempadrsvp.eink.cover.CoverFrame
 import com.tempadrsvp.eink.storage.ShelfBook
 import kotlin.math.min
 
@@ -81,9 +82,17 @@ class BookShelfView @JvmOverloads constructor(
     }
 
     private fun rowsForHeight(h: Float): Int = when {
-        h > 280f -> 4
-        h > 200f -> 3
+        h > 360f -> 3
+        h > 220f -> 2
         else -> 2
+    }
+
+    fun coverPixelSize(viewH: Int = height): Pair<Int, Int> {
+        val rows = rowsForHeight(viewH.toFloat().coerceAtLeast(1f))
+        val rowH = viewH.toFloat().coerceAtLeast(1f) / rows
+        val coverH = (rowH - 10f).coerceAtLeast(56f).toInt()
+        val coverW = (coverH * (CoverFrame.W / CoverFrame.H.toFloat())).toInt().coerceAtLeast(40)
+        return coverW to coverH
     }
 
     private fun bookAt(x: Float, y: Float): ShelfBook? {
@@ -120,7 +129,7 @@ class BookShelfView @JvmOverloads constructor(
         pageSize = rowsForHeight(h)
         val rowH = h / pageSize
         val coverH = (rowH - 10f).coerceAtLeast(56f)
-        val coverW = min(coverH * 0.70f, 92f)
+        val coverW = coverH * (com.tempadrsvp.eink.cover.CoverFrame.W / com.tempadrsvp.eink.cover.CoverFrame.H.toFloat())
         val start = page * pageSize
         val end = min(items.size, start + pageSize)
 
@@ -133,11 +142,16 @@ class BookShelfView @JvmOverloads constructor(
             canvas.drawRect(rect, stroke)
             val bmp = item.cover
             if (bmp != null && !bmp.isRecycled) {
+                val boxW = (rect.width() - 4f).coerceAtLeast(1f)
+                val boxH = (rect.height() - 4f).coerceAtLeast(1f)
+                val scale = min(boxW / bmp.width.toFloat(), boxH / bmp.height.toFloat())
+                val dw = bmp.width * scale
+                val dh = bmp.height * scale
                 val dst = Rect(
-                    (rect.left + 2).toInt(),
-                    (rect.top + 2).toInt(),
-                    (rect.right - 2).toInt(),
-                    (rect.bottom - 2).toInt()
+                    (rect.left + 2f + (boxW - dw) / 2f).toInt(),
+                    (rect.top + 2f + (boxH - dh) / 2f).toInt(),
+                    (rect.left + 2f + (boxW + dw) / 2f).toInt(),
+                    (rect.top + 2f + (boxH + dh) / 2f).toInt()
                 )
                 canvas.drawBitmap(bmp, null, dst, bmpPaint)
             } else {
@@ -149,18 +163,18 @@ class BookShelfView @JvmOverloads constructor(
             val title = item.book.title.ifBlank { "UNTITLED" }
             canvas.drawText(ellipsize(title, w - textLeft - 12f), textLeft, top + 22f, text)
             text.typeface = Typeface.MONOSPACE
-            text.textSize = 13f
+            text.textSize = 14f
             val author = item.author.ifBlank { "UNKNOWN AUTHOR" }
             canvas.drawText(ellipsize(author, w - textLeft - 12f), textLeft, top + 42f, text)
-            text.textSize = 11f
+            text.textSize = 14f
             canvas.drawText("${item.book.format}   ${item.progressLabel}", textLeft, top + 60f, text)
             canvas.drawLine(8f, top + rowH - 4f, w - 8f, top + rowH - 4f, stroke)
             hitRects.add(RectF(0f, row * rowH, w, (row + 1) * rowH) to item.book)
         }
 
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 10f
-        canvas.drawText("${page + 1}/${lastPage() + 1}", w / 2f, h - 3f, text)
+        text.textSize = 14f
+        canvas.drawText("${page + 1}/${lastPage() + 1}", w / 2f, h - 4f, text)
         text.textAlign = Paint.Align.LEFT
     }
 

@@ -77,16 +77,19 @@ class TvaSimTest {
             statusOf = { id -> EarthCatalog.byId(id).catalogStatus },
             date2012 = "2012 ENDGAME",
             date2022 = "2022 MULTIVERSE",
-            date2026 = "2026 DOOMSDAY"
+            date2026 = "2026 DOOMSDAY",
+            selectedId = "e616"
         )
         val ids = scene.branches.map { it.earthId }
-        assertEquals(EarthCatalog.earths.map { it.id }.toSet(), ids.toSet())
+        assertTrue(ids.size in 12..15)
         assertEquals(ids.size, ids.toSet().size)
+        assertTrue(ids.contains("e616"))
+        assertTrue(ids.contains("e828"))
         val sacred = TimeDoorLayout.branch(scene, "e616")!!
         assertTrue(sacred.reachesTop)
         assertTrue(sacred.points.first().y > sacred.points.last().y)
-        assertFalse(TimeDoorLayout.branch(scene, "e96283")!!.reachesTop)
-        assertFalse(TimeDoorLayout.branch(scene, "e82111")!!.reachesTop)
+        assertTrue(TimeDoorLayout.branch(scene, "e96283")!!.reachesTop)
+        assertTrue(TimeDoorLayout.branch(scene, "e82111")!!.reachesTop)
         assertFalse(TimeDoorLayout.branch(scene, "e838")!!.reachesTop)
         assertFalse(TimeDoorLayout.branch(scene, "e10005")!!.reachesTop)
         assertTrue(TimeDoorLayout.branch(scene, "e828")!!.incursionTip)
@@ -97,6 +100,103 @@ class TvaSimTest {
         val tip = TimeDoorLayout.branch(scene, "e828")!!.points.last()
         val hit = TimeDoorLayout.hit(scene, tip.x, tip.y, radius = 24f)
         assertEquals("e828", hit)
+        val later = TimeDoorLayout.windowIds(EarthCatalog.earths.map { it.id }, "e617")
+        assertTrue(later.contains("e617"))
+        assertTrue(later.size in 12..15)
+        val paged = TimeDoorLayout.build(
+            width = 800f,
+            height = 480f,
+            statusOf = { id -> EarthCatalog.byId(id).catalogStatus },
+            date2012 = "2012 ENDGAME",
+            date2022 = "2022 MULTIVERSE",
+            date2026 = "2026 DOOMSDAY",
+            earthIds = later,
+            selectedId = "e617"
+        )
+        assertTrue(paged.branches.any { it.earthId == "e617" })
+        assertTrue(paged.branches.size in 12..15)
+        assertTrue(crossingReport(paged), crossingPairs(paged) == 0)
+        paged.branches.forEach { branch ->
+            assertTrue(branch.label.x in 40f..770f)
+            assertTrue(branch.label.y in 90f..360f)
+        }
+        scene.branches.forEach { branch ->
+            assertTrue(branch.earthId + " label", branch.label.x in 40f..770f)
+            assertTrue(branch.earthId + " label", branch.label.y in 90f..360f)
+        }
+        assertTrue(crossingReport(scene), crossingPairs(scene) == 0)
+        assertLabelsClear(scene)
+        assertLabelsClear(paged)
+    }
+
+    private fun assertLabelsClear(scene: TimeDoorLayout.Scene) {
+        val boxes = scene.branches.map { branch ->
+            val text = labelText(branch.earthId)
+            val w = text.length.coerceAtLeast(3) * 8.6f + 10f
+            val left = if (branch.leftLabel) branch.label.x - w else branch.label.x
+            floatArrayOf(left, branch.label.y - 13f, left + w, branch.label.y + 4f, branch.earthId.hashCode().toFloat())
+        }
+        for (i in boxes.indices) {
+            for (j in i + 1 until boxes.size) {
+                val a = boxes[i]
+                val b = boxes[j]
+                val hit = a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
+                assertFalse(
+                    scene.branches[i].earthId + " overlaps " + scene.branches[j].earthId,
+                    hit
+                )
+            }
+        }
+    }
+
+    private fun labelText(earthId: String): String {
+        val earth = EarthCatalog.earths.first { it.id == earthId }
+        val raw = earth.designation.removePrefix("EARTH-")
+        if (!raw.startsWith("UNNUMBERED")) return raw.take(10)
+        return earth.nameEn.split(' ').firstOrNull()?.take(10) ?: "UNNUM"
+    }
+
+    private fun crossingPairs(scene: TimeDoorLayout.Scene): Int =
+        crossingReport(scene).split(',').count { it.isNotBlank() }
+
+    private fun crossingReport(scene: TimeDoorLayout.Scene): String {
+        val hits = ArrayList<String>()
+        val branches = scene.branches
+        for (i in branches.indices) {
+            for (j in i + 1 until branches.size) {
+                if (branchesCross(branches[i].points, branches[j].points)) {
+                    hits += branches[i].earthId + "x" + branches[j].earthId
+                }
+            }
+        }
+        return hits.joinToString(",")
+    }
+
+    private fun branchesCross(a: List<TimeDoorLayout.Pt>, b: List<TimeDoorLayout.Pt>): Boolean {
+        for (i in 0 until a.lastIndex) {
+            for (j in 0 until b.lastIndex) {
+                if (properCross(a[i], a[i + 1], b[j], b[j + 1])) return true
+            }
+        }
+        return false
+    }
+
+    private fun properCross(
+        a: TimeDoorLayout.Pt,
+        b: TimeDoorLayout.Pt,
+        c: TimeDoorLayout.Pt,
+        d: TimeDoorLayout.Pt
+    ): Boolean {
+        fun near(p: TimeDoorLayout.Pt, q: TimeDoorLayout.Pt) =
+            kotlin.math.hypot(p.x - q.x, p.y - q.y) < 3f
+        if (near(a, c) || near(a, d) || near(b, c) || near(b, d)) return false
+        fun orient(p: TimeDoorLayout.Pt, q: TimeDoorLayout.Pt, r: TimeDoorLayout.Pt) =
+            (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        val o1 = orient(a, b, c)
+        val o2 = orient(a, b, d)
+        val o3 = orient(c, d, a)
+        val o4 = orient(c, d, b)
+        return o1 * o2 < 0f && o3 * o4 < 0f
     }
 
     @Test

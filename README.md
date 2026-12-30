@@ -96,13 +96,13 @@ Offline RSVP reader for the **XTEINK S4** e-ink terminal, styled as a TVA TemPad
 - Library list shows a large cover, title, and author on each row. New books fetch a published cover (Open Library, then Google Books), then a 1-bit TVA case-file frame. Settings can change the dither style. Long-press a book for **FIND ANOTHER COVER**, **USE EMBEDDED**, or **KEEP ORIGINAL COVER**. Titles matching Dark Reign keep the original cover.
 - Reader and Home controls use the official RSVP TemPad vector icons, tinted black or white, on the hairline command strips.
 - Splash and book loading step through the three 1-bit logo directions (branching thread, time loop, word stream) at 400ms, then the splash settles on the Direction A lockup.
-- **TVA TemPad Simulation**: named Earths with a swipeable 1-bit globe, MCU / COMICS / PRUNED filters with counts, a live Chronomonitor, an event-driven incursion badge, a branching Time Door, readable Archive case files, and the O.B. guidebook. **BACK TO REALITY** leaves TVA mode. The Time Door opens as a stepped portal, grows branches, and can travel or prune a selected Earth.
+- **TVA TemPad Simulation**: named Earths with a swipeable 1-bit globe, MCU / COMICS / PRUNED filters, a live Chronomonitor, an event-driven incursion badge, a branching Time Door, readable Archive case files, and the O.B. guidebook. **BACK TO REALITY** leaves TVA mode. The Time Door opens as a stepped portal, grows branches, and can travel or prune a selected Earth.
 - **Bookmarks**: Mark and the old single bookmark were the same control, so they are one **BOOKMARKS / PENANDA** feature. Tap the bookmark button to save the current word, chapter, percent, snippet, and time. Long-press that button, or long-press volume/page down, to open the list. Jump, rename, and delete. Long-press a book in the Archive for the same list. An older single bookmark is migrated into the list.
 - **Chapters**: tap **CHAP** for contents from the EPUB TOC/nav, PDF outline, or TXT headings, with spine, page-range, and percent fallbacks. The reader HUD shows the current chapter. Previous and next chapter are on the contents screen.
 - Framed book-loading overlay with calibrating, extracting, and indexing steps.
 - First-run onboarding, plus **RUN ONBOARDING / ULANG PANDUAN MULA** in Settings.
 - Static TVA splash, then a 1-bit stepped boot sequence on onboarding. The reader itself stays animation-free.
-- Settings **ABOUT / PERIHAL**: TemPad RSVP v5.2.3, hardware line, repository, and credits. Incursion frequency is Off / Calm / Normal / Chaos, default Calm.
+- Settings **ABOUT / PERIHAL**: TemPad RSVP v5.2.4, hardware line, repository, and credits. Incursion frequency is Off / Calm / Normal / Chaos, default Calm.
 
 ### Tech stack
 

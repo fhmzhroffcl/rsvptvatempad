@@ -64,50 +64,48 @@ class CoverContactSheetTest {
             val bytes = File(srcDir, file).readBytes()
             val decoded = CoverExtractor.decodeDownscaled(bytes)
             assertTrue(title, decoded != null)
-            val processed = cache.processArt(decoded!!, CoverStyle.FS)
+            val fullW = 360
+            val fullH = 504
+            val processed = cache.processArt(decoded!!, CoverStyle.FS, CoverFrame.artBoxW(fullW), CoverFrame.artBoxH(fullH))
             val framed = CoverFrame.wrap(
                 processed,
                 title,
                 author,
                 "BK-%03d".format(index + 1),
                 CoverStamp.NEW,
-                title.hashCode()
+                title.hashCode(),
+                fullW,
+                fullH
             )
             full += title to framed
-            shelf += title to Bitmap.createScaledBitmap(framed, 72, 102, false)
+            val shelfProcessed = cache.processArt(decoded, CoverStyle.FS, CoverFrame.artBoxW(107), CoverFrame.artBoxH(150))
+            shelf += title to CoverFrame.wrap(
+                shelfProcessed,
+                title,
+                author,
+                "BK-%03d".format(index + 1),
+                CoverStamp.NEW,
+                title.hashCode(),
+                107,
+                150
+            )
+            shelfProcessed.recycle()
             decoded.recycle()
             processed.recycle()
         }
         val out = File("/opt/cursor/artifacts")
         out.mkdirs()
-        val fullSheet = sheet(full, 160, 224, 6)
-        val shelfSheet = sheet(shelf, 88, 102, 8)
-        save(fullSheet, File(out, "v523-tva-covers-full.png"))
-        save(shelfSheet, File(out, "v523-tva-covers-shelf.png"))
-        val combo = Bitmap.createBitmap(
-            maxOf(fullSheet.width, shelfSheet.width),
-            fullSheet.height + shelfSheet.height + 40,
-            Bitmap.Config.ARGB_8888
-        )
-        val canvas = Canvas(combo)
-        canvas.drawColor(Color.WHITE)
-        val paint = Paint().apply {
-            color = Color.BLACK
-            textSize = 16f
-            typeface = Typeface.MONOSPACE
-            isAntiAlias = false
-        }
-        canvas.drawText("TVA COVERS  FULL SIZE  FS", 8f, 18f, paint)
-        canvas.drawBitmap(fullSheet, 0f, 24f, null)
-        canvas.drawText("TVA COVERS  SHELF SIZE  FS", 8f, fullSheet.height + 42f, paint)
-        canvas.drawBitmap(shelfSheet, 0f, fullSheet.height + 48f, null)
-        save(combo, File(out, "v523-tva-covers-contact-sheet.png"))
-        assertTrue(File(out, "v523-tva-covers-contact-sheet.png").length() > 1000)
+        val fullSheet = sheet(full, 360, 504, 6)
+        val shelfSheet = sheet(shelf, 214, 300, 6)
+        save(fullSheet, File(out, "v524-tva-covers-full.png"))
+        save(shelfSheet, File(out, "v524-tva-covers-shelf.png"))
+        save(fullSheet, File(out, "v524-tva-covers-contact-sheet.png"))
+        assertTrue(File(out, "v524-tva-covers-contact-sheet.png").length() > 1000)
     }
 
     private fun sheet(items: List<Pair<String, Bitmap>>, cellW: Int, cellH: Int, cols: Int): Bitmap {
         val pad = 8
-        val labelH = 28
+        val labelH = 58
         val rows = (items.size + cols - 1) / cols
         val bmp = Bitmap.createBitmap(
             cols * (cellW + pad) + pad,
@@ -118,7 +116,7 @@ class CoverContactSheetTest {
         canvas.drawColor(Color.WHITE)
         val paint = Paint().apply {
             color = Color.BLACK
-            textSize = 10f
+            textSize = 18f
             typeface = Typeface.MONOSPACE
             isAntiAlias = false
         }
@@ -128,7 +126,23 @@ class CoverContactSheetTest {
             val x = pad + c * (cellW + pad)
             val y = pad + r * (cellH + labelH + pad)
             canvas.drawBitmap(image, x + (cellW - image.width) / 2f, y.toFloat(), null)
-            canvas.drawText(title.take(18), x.toFloat(), (y + cellH + 14).toFloat(), paint)
+            val caption = title.uppercase()
+            val words = caption.split(' ')
+            val first = StringBuilder()
+            var index = 0
+            while (index < words.size) {
+                val next = if (first.isEmpty()) words[index] else first.toString() + " " + words[index]
+                if (paint.measureText(next) > cellW - 4 && first.isNotEmpty()) break
+                first.setLength(0)
+                first.append(next)
+                index++
+            }
+            canvas.drawText(first.toString(), x.toFloat(), (y + cellH + 20).toFloat(), paint)
+            var rest = words.drop(index).joinToString(" ")
+            if (rest.isNotBlank()) {
+                while (rest.length > 1 && paint.measureText(rest) > cellW - 4) rest = rest.dropLast(1)
+                canvas.drawText(rest, x.toFloat(), (y + cellH + 40).toFloat(), paint)
+            }
         }
         return bmp
     }

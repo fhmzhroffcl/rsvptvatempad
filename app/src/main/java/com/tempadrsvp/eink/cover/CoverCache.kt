@@ -25,25 +25,25 @@ class CoverCache(
 ) {
     fun dir(): File = File(context.filesDir, "tva-covers").apply { mkdirs() }
 
-    fun key(book: ShelfBook, style: CoverStyle, candidate: Int, embedded: Boolean): String {
-        val raw = "${book.path}|${book.modified}|${book.sizeBytes}|${style.name}|$candidate|$embedded"
+    fun key(book: ShelfBook, style: CoverStyle, candidate: Int, embedded: Boolean, frameW: Int = CoverFrame.W, frameH: Int = CoverFrame.H): String {
+        val raw = "${book.path}|${book.modified}|${book.sizeBytes}|${style.name}|$candidate|$embedded|${frameW}x$frameH"
         val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    fun pngFile(book: ShelfBook, style: CoverStyle, candidate: Int, embedded: Boolean): File =
-        File(dir(), key(book, style, candidate, embedded) + ".png")
+    fun pngFile(book: ShelfBook, style: CoverStyle, candidate: Int, embedded: Boolean, frameW: Int = CoverFrame.W, frameH: Int = CoverFrame.H): File =
+        File(dir(), key(book, style, candidate, embedded, frameW, frameH) + ".png")
 
     fun metaFile(book: ShelfBook): File = File(dir(), bookKey(book) + ".meta")
 
-    fun loadCached(book: ShelfBook, style: CoverStyle): Bitmap? {
+    fun loadCached(book: ShelfBook, style: CoverStyle, frameW: Int = CoverFrame.W, frameH: Int = CoverFrame.H): Bitmap? {
         val meta = readMeta(book) ?: return null
         val held = meta.keepOriginal || CoverLookup.keepOriginalTitle(book.title)
         if (!held && meta.style != style.name) return null
         val file = if (held) {
-            pngFile(book, CoverStyle.parse(meta.style), meta.candidateIndex, true)
+            pngFile(book, CoverStyle.parse(meta.style), meta.candidateIndex, true, frameW, frameH)
         } else {
-            pngFile(book, style, meta.candidateIndex, meta.source == "embedded")
+            pngFile(book, style, meta.candidateIndex, meta.source == "embedded", frameW, frameH)
         }
         if (!file.exists() || file.length() < 32) return null
         return BitmapFactory.decodeFile(file.absolutePath)
@@ -95,7 +95,9 @@ class CoverCache(
         wifi: Boolean,
         candidateIndex: Int = 0,
         forceEmbedded: Boolean = false,
-        keepOriginal: Boolean = keepOriginal(book)
+        keepOriginal: Boolean = keepOriginal(book),
+        frameW: Int = CoverFrame.W,
+        frameH: Int = CoverFrame.H
     ): Bitmap {
         val identity = BookIdentityReader.read(book)
         val fileNo = CoverFrame.fileNumber(book.path, book.modified, book.sizeBytes)
@@ -114,9 +116,11 @@ class CoverCache(
                 identity.author.ifBlank { extracted.author },
                 fileNo,
                 stamp,
-                book.title.hashCode()
+                book.title.hashCode(),
+                frameW,
+                frameH
             )
-            val out = pngFile(book, style, 0, true)
+            val out = pngFile(book, style, 0, true, frameW, frameH)
             FileOutputStream(out).use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }
             writeMeta(book, CoverMeta(if (art != null) "embedded" else "typographic", 0, style.name, false, true))
             return framed
@@ -142,17 +146,19 @@ class CoverCache(
             if (art != null) source = "embedded"
         }
 
-        val processed = art?.let { processArt(it, style) }
+        val processed = art?.let { processArt(it, style, CoverFrame.artBoxW(frameW), CoverFrame.artBoxH(frameH)) }
         val framed = CoverFrame.wrap(
             processed,
             identity.title.ifBlank { book.title },
             identity.author,
             fileNo,
             stamp,
-            (book.title.hashCode())
+            (book.title.hashCode()),
+            frameW,
+            frameH
         )
         val embedded = source == "embedded" || forceEmbedded
-        val out = pngFile(book, style, usedIndex, embedded)
+        val out = pngFile(book, style, usedIndex, embedded, frameW, frameH)
         FileOutputStream(out).use { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }
         writeMeta(book, CoverMeta(source, usedIndex, style.name, pending && source != "openlibrary" && source != "google", false))
         art?.recycle()
@@ -160,15 +166,26 @@ class CoverCache(
         return framed
     }
 
-    fun processArt(src: Bitmap, style: CoverStyle): Bitmap {
-        val w = src.width
-        val h = src.height
+    fun processArt(
+        src: Bitmap,
+        style: CoverStyle,
+        boxW: Int = CoverFrame.artBoxW(),
+        boxH: Int = CoverFrame.artBoxH()
+    ): Bitmap {
+        val (fw, fh) = CoverProcessor.fitInside(src.width, src.height, boxW, boxH)
+        val fitted = if (fw != src.width || fh != src.height) {
+            Bitmap.createScaledBitmap(src, fw, fh, true)
+        } else src
+        val w = fitted.width
+        val h = fitted.height
         val argb = IntArray(w * h)
-        src.getPixels(argb, 0, w, 0, 0, w, h)
-        val gray = CoverProcessor.contrastBoost(CoverProcessor.autoLevels(CoverProcessor.grayscale(argb)))
+        fitted.getPixels(argb, 0, w, 0, 0, w, h)
+        val gray = CoverProcessor.chromaticInk(argb, CoverProcessor.grayscale(argb), w, h)
         val processed = CoverProcessor.process(gray, w, h, style)
         val oneBit = style != CoverStyle.ORIGINAL
-        return CoverFrame.artFromGray(processed, w, h, oneBit)
+        val out = CoverFrame.artFromGray(processed, w, h, oneBit)
+        if (fitted !== src) fitted.recycle()
+        return out
     }
 
     fun sweep(live: List<ShelfBook>) {
@@ -198,8 +215,8 @@ class CoverCache(
         dir().listFiles()?.forEach { it.delete() }
     }
 
-    fun export(book: ShelfBook, style: CoverStyle, destDir: File): File? {
-        val bmp = loadCached(book, style) ?: return null
+    fun export(book: ShelfBook, style: CoverStyle, destDir: File, frameW: Int = CoverFrame.W, frameH: Int = CoverFrame.H): File? {
+        val bmp = loadCached(book, style, frameW, frameH) ?: return null
         destDir.mkdirs()
         val dest = File(destDir, book.title.replace(Regex("[^A-Za-z0-9._-]+"), "_") + ".png")
         FileOutputStream(dest).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
