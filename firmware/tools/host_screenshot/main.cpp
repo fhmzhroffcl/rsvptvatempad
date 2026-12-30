@@ -1,6 +1,7 @@
 #include <builtinFonts/all.h>
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "GfxRenderer.h"
@@ -37,7 +38,10 @@ void loadFonts(GfxRenderer& renderer) {
   renderer.insertFont(NOTOSANS_16_FONT_ID, readerFamily);
 }
 
+int gLayoutFails = 0;
+
 void dump(const GfxRenderer& renderer, const std::string& dir, const char* name) {
+  gLayoutFails += renderer.checkTextLayout(name);
   const std::string path = dir + "/" + name + ".pgm";
   if (!renderer.savePgm(path.c_str())) std::fprintf(stderr, "failed %s\n", path.c_str());
   else std::printf("wrote %s\n", path.c_str());
@@ -128,8 +132,7 @@ void capture(int w, int h, const std::string& out, const char* suffix, bool touc
   renderer.clearScreen();
   renderer.drawCenteredText(UI_12_FONT_ID, renderer.getScreenHeight() / 2, "THE SACRED TIMELINE HOLDS.");
   tempad::drawReaderHudMark(renderer);
-  renderer.drawText(SMALL_FONT_ID, 48, renderer.getScreenHeight() - 28, "CHAPTER  12 / 40   30%", true);
-  renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - 78, renderer.getScreenHeight() - 14, "TVA", true);
+  renderer.drawText(SMALL_FONT_ID, 48, renderer.getScreenHeight() - 36, "CHAPTER  12 / 40   30%", true);
   renderer.displayBuffer();
   dump(renderer, out, (std::string("reader-hud") + suffix).c_str());
 
@@ -175,14 +178,44 @@ int main(int argc, char** argv) {
   capture(528, 792, out, "-x3-528x792", false);
   capture(480, 800, out, "-x4pro-touch-480x800", true);
 
+  int longestName = 0;
+  int longestNote = 0;
+  for (int i = 1; i < tempad::kEarthCount; ++i) {
+    if (std::strlen(tempad::earthAt(i).designation) > std::strlen(tempad::earthAt(longestName).designation)) longestName = i;
+    if (std::strlen(tempad::earthNexus(tempad::earthAt(i))) > std::strlen(tempad::earthNexus(tempad::earthAt(longestNote)))) {
+      longestNote = i;
+    }
+  }
+  auto stress = [&](int w, int h, const char* suffix) {
+    GfxRenderer renderer(w, h);
+    loadFonts(renderer);
+    MappedInputManager input;
+    TemPadTvaActivity tva(renderer, input);
+    tva.onEnter();
+    tva.selectEarth(longestName);
+    tva.preview(tempad::TvaScreen::Monitor, 0, false);
+    tva.render(RenderLock{});
+    dump(renderer, out, (std::string("tva-monitor-long") + suffix).c_str());
+    tva.selectEarth(longestName);
+    tva.preview(tempad::TvaScreen::Timeline, 0, false);
+    tva.render(RenderLock{});
+    dump(renderer, out, (std::string("tva-timeline-long") + suffix).c_str());
+  };
+  stress(480, 800, "-x4-480x800");
+  stress(528, 792, "-x3-528x792");
+
   tempad::toggleLang();
-  GfxRenderer bm(480, 800);
-  loadFonts(bm);
-  MappedInputManager input;
-  TemPadSettingsActivity settings(bm, input);
-  settings.onEnter();
-  settings.render(RenderLock{});
-  dump(bm, out, "settings-bm-x4-480x800");
+  tempad::state().language = tempad::Lang::Bm;
+  capture(480, 800, out, "-bm-x4-480x800", false);
+  capture(528, 792, out, "-bm-x3-528x792", false);
+  stress(480, 800, "-bm-x4-480x800");
+  stress(528, 792, "-bm-x3-528x792");
   tempad::toggleLang();
+  tempad::state().language = tempad::Lang::En;
+  if (gLayoutFails) {
+    std::fprintf(stderr, "%d layout problems\n", gLayoutFails);
+    return 1;
+  }
+  std::puts("layout check passed");
   return 0;
 }

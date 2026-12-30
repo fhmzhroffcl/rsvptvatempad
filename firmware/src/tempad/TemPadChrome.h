@@ -7,8 +7,10 @@ namespace tempad {
 
 constexpr int kTouchMin = 44;
 constexpr int kSimTop = 40;
-constexpr int kSimStrip = 44;
-constexpr int kSimBottom = 78;
+constexpr int kSimStrip = 52;
+constexpr int kSimBottom = 86;
+constexpr int kSmallLine = 22;
+constexpr int kUiLine = 26;
 
 int rowHeight(const MappedInputManager& input);
 void drawPaper(GfxRenderer& renderer);

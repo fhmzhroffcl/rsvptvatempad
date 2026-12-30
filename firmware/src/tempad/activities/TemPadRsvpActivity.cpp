@@ -311,7 +311,7 @@ void TemPadRsvpActivity::drawOrp(const tempad::rsvp::Chunk& chunk) {
 
 void TemPadRsvpActivity::drawTimeline() {
   const int w = renderer.getScreenWidth();
-  const int y = renderer.getScreenHeight() - 58;
+  const int y = renderer.getScreenHeight() - 78;
   const int pages = tempad::rsvp::estimatedPages(book.wordCount());
   const int page = tempad::rsvp::currentPageForWord(wordIndex, book.wordCount(), pages);
   const float progress = tempad::rsvp::pageProgress(page, pages);

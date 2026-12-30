@@ -15,7 +15,34 @@ const EpdFontFamily* GfxRenderer::font(int fontId) const {
   return it == fonts_.end() ? nullptr : &it->second;
 }
 
-void GfxRenderer::clearScreen() { std::fill(px_.begin(), px_.end(), 255); }
+void GfxRenderer::clearScreen() {
+  std::fill(px_.begin(), px_.end(), 255);
+  boxes_.clear();
+}
+
+void GfxRenderer::clearTextBoxes() { boxes_.clear(); }
+
+int GfxRenderer::checkTextLayout(const char* screen, int margin) const {
+  int bad = 0;
+  for (size_t i = 0; i < boxes_.size(); ++i) {
+    const TextBox& a = boxes_[i];
+    if (a.x < margin || a.y < 0 || a.x + a.w > width_ - margin || a.y + a.h > height_) {
+      std::fprintf(stderr, "LAYOUT %s out of bounds '%s' at %d,%d %dx%d\n", screen, a.text, a.x, a.y, a.w, a.h);
+      bad++;
+    }
+    for (size_t j = i + 1; j < boxes_.size(); ++j) {
+      const TextBox& b = boxes_[j];
+      const bool apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+      const bool alert = std::strstr(a.text, "INCURSION ALERT") || std::strstr(b.text, "INCURSION ALERT") ||
+                         std::strstr(a.text, "AMARAN INKURSI") || std::strstr(b.text, "AMARAN INKURSI");
+      if (!apart && !alert) {
+        std::fprintf(stderr, "LAYOUT %s overlap '%s' and '%s'\n", screen, a.text, b.text);
+        bad++;
+      }
+    }
+  }
+  return bad;
+}
 
 void GfxRenderer::invertScreen() {
   for (auto& p : px_) p = p ? 0 : 255;
@@ -99,6 +126,11 @@ void GfxRenderer::drawText(int fontId, int x, int y, const char* text, bool blac
   uint32_t prevCp = 0;
   const auto* cursorText = reinterpret_cast<const uint8_t*>(text);
   uint32_t cp;
+  int inkL = x;
+  int inkT = y;
+  int inkR = x;
+  int inkB = y;
+  bool ink = false;
   while ((cp = utf8NextCodepoint(&cursorText))) {
     EpdGlyph scratch;
     const EpdGlyph* glyph = family->getGlyph(cp, scratch, style, nullptr);
@@ -106,8 +138,35 @@ void GfxRenderer::drawText(int fontId, int x, int y, const char* text, bool blac
     if (prevCp) cursor += fp4::toPixel(prevAdvance + family->getKerning(prevCp, cp, style));
     EpdFont face(const_cast<EpdFontData*>(data));
     drawGlyph(face, *glyph, cursor, baseline, black);
+    if (glyph->width > 0 && glyph->height > 0) {
+      const int left = cursor + glyph->left;
+      const int top = baseline - glyph->top;
+      const int right = left + glyph->width;
+      const int bottom = top + glyph->height;
+      if (!ink) {
+        inkL = left;
+        inkT = top;
+        inkR = right;
+        inkB = bottom;
+        ink = true;
+      } else {
+        if (left < inkL) inkL = left;
+        if (top < inkT) inkT = top;
+        if (right > inkR) inkR = right;
+        if (bottom > inkB) inkB = bottom;
+      }
+    }
     prevAdvance = glyph->advanceX;
     prevCp = cp;
+  }
+  if (ink) {
+    TextBox box;
+    box.x = inkL;
+    box.y = inkT;
+    box.w = inkR - inkL;
+    box.h = inkB - inkT;
+    std::snprintf(box.text, sizeof(box.text), "%s", text);
+    boxes_.push_back(box);
   }
 }
 

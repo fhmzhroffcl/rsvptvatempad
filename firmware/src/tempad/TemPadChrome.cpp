@@ -15,7 +15,7 @@
 
 namespace tempad {
 
-int rowHeight(const MappedInputManager& input) { return input.hasTouch() ? kTouchMin : 32; }
+int rowHeight(const MappedInputManager& input) { return input.hasTouch() ? kTouchMin : 36; }
 
 void drawPaper(GfxRenderer& renderer) {
   const int w = renderer.getScreenWidth();
@@ -52,30 +52,30 @@ void formatFieldDate(char* out, int outLen) {
 }
 
 void drawFooter(GfxRenderer& renderer, const char* hints) {
-  const int y = renderer.getScreenHeight() - 28;
-  drawHairline(renderer, y - 6);
-  if (hints && *hints) renderer.drawCenteredText(SMALL_FONT_ID, y, hints);
+  const int h = renderer.getScreenHeight();
+  drawHairline(renderer, h - 48);
+  if (hints && *hints) renderer.drawCenteredText(SMALL_FONT_ID, h - 44, hints);
   char date[16];
   formatFieldDate(date, sizeof(date));
-  renderer.drawText(SMALL_FONT_ID, 12, renderer.getScreenHeight() - 14, date, true);
+  renderer.drawText(SMALL_FONT_ID, 12, h - 22, date, true);
   const char* mark = org();
   const int tw = renderer.getTextWidth(SMALL_FONT_ID, mark);
-  renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - 12 - tw, renderer.getScreenHeight() - 14, mark, true,
-                    EpdFontFamily::BOLD);
+  renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - 12 - tw, h - 22, mark, true, EpdFontFamily::BOLD);
 }
 
 void drawInvertedRow(GfxRenderer& renderer, int y, int h, const char* label, bool selected) {
   const int w = renderer.getScreenWidth();
+  const int textY = y + 4;
   if (selected) {
     char marked[80];
     std::snprintf(marked, sizeof(marked), "[ %s ]", label ? label : "");
-    renderer.drawText(UI_10_FONT_ID, 14, y + (h - 14) / 2, marked, true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, 14, textY, marked, true, EpdFontFamily::BOLD);
     const int tw = renderer.getTextWidth(UI_10_FONT_ID, marked, EpdFontFamily::BOLD);
-    renderer.drawLine(14, y + h - 4, 14 + tw, y + h - 4, true);
+    renderer.drawLine(14, y + h - 6, 14 + tw, y + h - 6, true);
   } else {
-    renderer.drawText(UI_10_FONT_ID, 18, y + (h - 14) / 2, label, true);
-    renderer.drawLine(10, y + h - 1, w - 10, y + h - 1, true);
+    renderer.drawText(UI_10_FONT_ID, 18, textY, label, true);
   }
+  renderer.drawLine(10, y + h - 1, w - 10, y + h - 1, true);
 }
 
 bool hitRow(int touchX, int touchY, int top, int rowH, int count, int& row) {
@@ -190,33 +190,33 @@ void drawSimFrame(GfxRenderer& renderer, int activeTab, int activeIcon) {
   }
   renderer.drawLine(8, 36, w - 8, 36, true);
 
-  renderer.drawRect(8, 42, 32, h - 42 - kSimBottom, true);
+  renderer.drawRect(6, 42, 46, h - 42 - kSimBottom, true);
   const char* icons[5] = {"MON", "ERN", "ID", "CHR", "LIN"};
   for (int i = 0; i < 5; ++i) {
-    const int top = 50 + i * 46;
-    if (top + 32 > h - kSimBottom) break;
+    const int top = 50 + i * 52;
+    if (top + 36 > h - kSimBottom) break;
     const bool on = i == activeIcon;
-    if (on) renderer.fillRect(12, top, 24, 32, true);
-    else renderer.drawRect(12, top, 24, 32, true);
+    if (on) renderer.fillRect(8, top, 42, 36, true);
+    else renderer.drawRect(8, top, 42, 36, true);
     const int tw = renderer.getTextWidth(SMALL_FONT_ID, icons[i]);
-    renderer.drawText(SMALL_FONT_ID, 12 + (24 - tw) / 2, top + 10, icons[i], !on);
+    renderer.drawText(SMALL_FONT_ID, 8 + (42 - tw) / 2, top + 8, icons[i], !on);
   }
 }
 
 void drawSimBottom(GfxRenderer& renderer, const char* left, const char* mid, const char* right, int lit) {
   const int w = renderer.getScreenWidth();
   const int h = renderer.getScreenHeight();
-  const int top = h - 64;
+  const int top = h - 78;
   renderer.drawLine(8, top, w - 8, top, true);
   const char* labels[3] = {left, mid, right};
   const int slot = (w - 16) / 3;
   for (int i = 0; i < 3; ++i) {
     const int x = 8 + i * slot;
     const bool on = i == lit;
-    if (on) renderer.fillRect(x, top + 2, slot, 28, true);
+    if (on) renderer.fillRect(x, top + 2, slot, 30, true);
     const int tw = renderer.getTextWidth(SMALL_FONT_ID, labels[i], EpdFontFamily::BOLD);
-    renderer.drawText(SMALL_FONT_ID, x + (slot - tw) / 2, top + 10, labels[i], !on, EpdFontFamily::BOLD);
-    if (i > 0) renderer.drawLine(x, top + 4, x, top + 28, true);
+    renderer.drawText(SMALL_FONT_ID, x + (slot - tw) / 2, top + 6, labels[i], !on, EpdFontFamily::BOLD);
+    if (i > 0) renderer.drawLine(x, top + 4, x, top + 30, true);
   }
 }
 
@@ -225,10 +225,10 @@ void drawSimFooter(GfxRenderer& renderer, const char* coords) {
   formatFieldDate(date, sizeof(date));
   char line[48];
   std::snprintf(line, sizeof(line), "%s   %s", date, coords ? coords : "");
-  renderer.drawText(SMALL_FONT_ID, 12, renderer.getScreenHeight() - 16, line, true);
+  renderer.drawText(SMALL_FONT_ID, 12, renderer.getScreenHeight() - 24, line, true);
   const char* mark = org();
   const int tw = renderer.getTextWidth(SMALL_FONT_ID, mark);
-  renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - 12 - tw, renderer.getScreenHeight() - 16, mark, true,
+  renderer.drawText(SMALL_FONT_ID, renderer.getScreenWidth() - 12 - tw, renderer.getScreenHeight() - 24, mark, true,
                     EpdFontFamily::BOLD);
 }
 
@@ -248,8 +248,8 @@ void drawProgressScreen(GfxRenderer& renderer, const char* label, int progress) 
 
 void drawReaderHudMark(GfxRenderer& renderer) {
   const int h = renderer.getScreenHeight();
-  renderer.drawLine(8, h - 36, renderer.getScreenWidth() - 8, h - 36, true);
-  renderer.drawText(SMALL_FONT_ID, 10, h - 14, org(), true, EpdFontFamily::BOLD);
+  renderer.drawLine(8, h - 40, renderer.getScreenWidth() - 8, h - 40, true);
+  renderer.drawText(SMALL_FONT_ID, 10, h - 24, org(), true, EpdFontFamily::BOLD);
 }
 
 void drawReaderListChrome(GfxRenderer& renderer, const char* title, const char* const* rows, int count, int selected,

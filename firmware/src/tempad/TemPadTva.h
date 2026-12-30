@@ -89,6 +89,8 @@ class TvaSim {
   int catalogPrunedCount() const;
   void select(int index);
   void stepEarth(int delta);
+  void stepCatalog(int delta);
+  void selectCatalog(int catalogIndex);
   void rotate(int delta);
   void open(TvaScreen next);
   bool pruneSelected();
