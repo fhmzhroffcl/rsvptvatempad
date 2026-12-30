@@ -4,7 +4,9 @@
 #include <string>
 #include <vector>
 
+#include "../../src/tempad/TemPadCjkText.h"
 #include "../../src/tempad/TemPadTva.h"
+#include "../../src/tempad/rsvp/Tokenizer.h"
 #include "../../src/tempad/rsvp/Chunker.h"
 #include "../../src/tempad/rsvp/Orp.h"
 #include "../../src/tempad/rsvp/Timeline.h"
@@ -160,6 +162,41 @@ static void testEarthCatalog() {
   CHECK(door.catalogIndex() == tempad::kEarthCount - 1);
 }
 
+static void testChineseText() {
+  std::string gbk;
+  gbk.push_back(static_cast<char>(0xC4));
+  gbk.push_back(static_cast<char>(0xE3));
+  gbk.push_back(static_cast<char>(0xBA));
+  gbk.push_back(static_cast<char>(0xC3));
+  CHECK(tempad::cjk::decodeToUtf8(gbk) == "你好");
+  CHECK(tempad::cjk::decodeToUtf8("道德经") == "道德经");
+  std::string four;
+  four.push_back(static_cast<char>(0x95));
+  four.push_back(static_cast<char>(0x32));
+  four.push_back(static_cast<char>(0x82));
+  four.push_back(static_cast<char>(0x36));
+  const std::string decoded = tempad::cjk::decodeToUtf8(four);
+  const char* p = decoded.c_str();
+  CHECK(tempad::cjk::nextCodepoint(p) == 0x20000);
+  CHECK(tempad::cjk::prefersTraditional("繁體中文"));
+  CHECK(!tempad::cjk::prefersTraditional("简体中文"));
+  auto tokens = tempad::rsvp::tokenizeText("道可道，非常道。 Hello", 0);
+  CHECK(tokens.size() >= 4);
+  CHECK(tokens[0].text == "道可");
+  CHECK(tokens[1].text == "道");
+  CHECK(tokens[2].text == "，");
+  auto chunk = tempad::rsvp::chunkAt(tokens, 0, 3);
+  CHECK(chunk.display.find(' ') == std::string::npos);
+  CHECK(tempad::cjk::containsCjk(chunk.display.c_str()));
+  const uint8_t latin[] = {'C', 'a', 'f', 0xE9, ' ', 'n', 'a', 0xEF, 'v', 'e'};
+  CHECK(tempad::cjk::sniffEncoding(latin, sizeof(latin)) == tempad::cjk::TextEncoding::Windows1252);
+  const uint8_t gbkBytes[] = {0xC4, 0xE3, 0xBA, 0xC3};
+  CHECK(tempad::cjk::sniffEncoding(gbkBytes, sizeof(gbkBytes)) == tempad::cjk::TextEncoding::Gb18030);
+  CHECK(tempad::cjk::sniffEncoding(reinterpret_cast<const uint8_t*>("hello"), 5) == tempad::cjk::TextEncoding::Utf8);
+  CHECK(tempad::cjk::noLineStart(0x3002));
+  CHECK(tempad::cjk::noLineEnd(0x300C));
+}
+
 int main() {
   testOrp();
   testTokenizer();
@@ -167,6 +204,7 @@ int main() {
   testChunkerTiming();
   testStatsPersistenceFormat();
   testEarthCatalog();
+  testChineseText();
   if (gFails) {
     std::fprintf(stderr, "%d checks failed\n", gFails);
     return 1;

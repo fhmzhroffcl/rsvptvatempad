@@ -41,6 +41,12 @@ size_t HalFile::size() {
   return n < 0 ? 0 : static_cast<size_t>(n);
 }
 
+bool HalFile::seek(size_t pos) { return fp && fseek(fp, static_cast<long>(pos), SEEK_SET) == 0; }
+
+bool HalFile::seekCur(int64_t offset) { return fp && fseek(fp, static_cast<long>(offset), SEEK_CUR) == 0; }
+
+size_t HalFile::position() const { return fp ? static_cast<size_t>(ftell(fp)) : 0; }
+
 int HalFile::read(void* buf, size_t count) {
   if (!fp) return -1;
   return static_cast<int>(fread(buf, 1, count, fp));

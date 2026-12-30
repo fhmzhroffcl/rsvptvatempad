@@ -12,6 +12,7 @@
 #include <cstdio>
 
 #include "CrossPointSettings.h"
+#include "tempad/TemPadCjkFont.h"
 #include "CrossPointState.h"
 #include "EpubReaderActivity.h"
 #include "ReaderUtils.h"
@@ -126,6 +127,7 @@ void ReaderActivity::onExit() {
     pluginevents::emit(pluginevents::Event::ReaderExit, vars, 3);
   }
 
+  tempad::releaseChineseBook(renderer);
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
   APP_STATE.readerActivityLoadCount = 0;
   APP_STATE.saveToFile();

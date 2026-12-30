@@ -21,6 +21,8 @@
 #include <VectorFontSupport.h>
 #include <WiFi.h>
 #include <XteinkDetect.h>
+
+#include "tempad/TemPadCjkFont.h"
 #ifdef CROSSPOINT_PACKED_BUILTIN_FONTS
 #include <BuiltinFontsShared.generated.h>
 #else
@@ -694,6 +696,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
 
   sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);
+  tempad::loadCjkFallback(renderer);
 
   LOG_DBG("MAIN", "Fonts setup");
 }

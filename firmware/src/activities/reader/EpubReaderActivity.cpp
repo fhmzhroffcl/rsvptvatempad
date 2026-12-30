@@ -27,6 +27,8 @@
 
 #include "../../util/BookmarkFile.h"
 #include "BookFontSystem.h"
+#include "tempad/TemPadCjkFont.h"
+#include "tempad/TemPadCjkText.h"
 #include "BookmarkEntry.h"
 #include "ChapterBuildGate.h"
 #include "ClipSelectionActivity.h"
@@ -295,6 +297,7 @@ bool EpubReaderActivity::loadBook() {
     return false;
   }
   epub = std::move(loadedEpub);
+  tempad::prepareChineseBook(renderer, *epub);
   vocabularyMetadata.reset();
 #if CROSSPOINT_VECTOR_FONTS
   bookFontSystem.open(epub, renderer);
@@ -2234,6 +2237,9 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   // its own SD pass after the scope ends.
   renderStatusBar();
   scope.endScanAndPrewarm();
+  if (tempad::chineseBookActive() && !tempad::cjkPackReady()) {
+    renderer.drawText(SMALL_FONT_ID, 8, renderer.getScreenHeight() - 36, tempad::cjkMissingMessage(), true);
+  }
   const auto tPrewarm = millis();
 
   // Black & White images: the page turns as plain B/W, images dither in the

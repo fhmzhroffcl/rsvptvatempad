@@ -13,6 +13,7 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#include "tempad/TemPadCjkFont.h"
 
 namespace fui = freeink::ui;
 

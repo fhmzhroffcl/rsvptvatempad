@@ -32,4 +32,9 @@ inline String operator+(String a, const String& b) {
 }
 
 inline unsigned long millis() { return 0; }
+struct HostEsp {
+  size_t getFreeHeap() const { return 8 * 1024 * 1024; }
+  size_t getMaxAllocHeap() const { return 8 * 1024 * 1024; }
+};
+inline HostEsp ESP;
 inline void delay(unsigned long) {}

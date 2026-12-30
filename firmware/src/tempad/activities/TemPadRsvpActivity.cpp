@@ -11,6 +11,8 @@
 #include "MappedInputManager.h"
 #include "fontIds.h"
 #include "tempad/TemPadChrome.h"
+#include "tempad/TemPadCjkFont.h"
+#include "tempad/TemPadCjkText.h"
 #include "tempad/TemPadL10n.h"
 #include "tempad/TemPadState.h"
 #include "tempad/TemPadStats.h"
@@ -274,6 +276,12 @@ void TemPadRsvpActivity::drawOrp(const tempad::rsvp::Chunk& chunk) {
     renderer.drawCenteredText(UI_12_FONT_ID, cy, tempad::t("NO TEXT", "TIADA TEKS"));
     return;
   }
+  if (tempad::cjk::containsCjk(chunk.display.c_str())) {
+    // Bionic/ORP splitting would cut a UTF-8 character. Show the short group intact.
+    tempad::ensureUiCjkFallback(renderer, UI_12_FONT_ID, chunk.display.c_str());
+    renderer.drawCenteredText(UI_12_FONT_ID, cy, chunk.display.c_str(), true, EpdFontFamily::BOLD);
+    return;
+  }
   const int fonts[3] = {UI_12_FONT_ID, UI_10_FONT_ID, SMALL_FONT_ID};
   int font = SMALL_FONT_ID;
   const int margin = 12;
@@ -337,7 +345,11 @@ void TemPadRsvpActivity::render(RenderLock&&) {
   renderer.clearScreen();
   char right[32];
   snprintf(right, sizeof(right), "%d WPM", tempad::state().wpm);
+  tempad::preferCjkFallback(renderer, book.title().c_str());
   tempad::drawHeader(renderer, book.title().c_str(), right);
+  if (tempad::cjk::containsCjk(book.title().c_str()) && !tempad::cjkPackReady()) {
+    renderer.drawCenteredText(SMALL_FONT_ID, 52, tempad::cjkMissingMessage());
+  }
   if (!status.empty()) renderer.drawCenteredText(SMALL_FONT_ID, 52, status.c_str());
   if (ensureWindow() && !window.empty()) {
     drawOrp(tempad::rsvp::chunkAt(window, localIndex(), tempad::state().chunkMode));

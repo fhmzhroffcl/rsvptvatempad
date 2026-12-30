@@ -18,6 +18,13 @@
 #include "tempad/activities/TemPadHomeActivity.h"
 #include "tempad/activities/TemPadRsvpActivity.h"
 
+namespace tempad {
+bool loadCjkFallback(GfxRenderer&) { return true; }
+bool cjkPackReady() { return true; }
+const char* cjkMissingMessage() { return "CHINESE FONT PACK MISSING"; }
+void preferCjkFallback(GfxRenderer&, const char*) {}
+}  // namespace tempad
+
 namespace {
 EpdFont smallFont(&ubuntu_8_regular);
 EpdFontFamily smallFontFamily(8, &smallFont);
@@ -173,6 +180,41 @@ int main(int argc, char** argv) {
   tempad::state().lastWord = 2;
   tempad::state().wpm = 320;
   tempad::state().chunkMode = 1;
+
+  auto chinese = [&](int w, int h, const char* suffix) {
+    GfxRenderer renderer(w, h);
+    loadFonts(renderer);
+    MappedInputManager input;
+    RECENT_BOOKS.books = {
+        {"/books/daodejing.txt", "道德经", "老子", ""},
+        {"/books/analects.txt", "學而時習之", "孔子", ""},
+    };
+    TemPadBookPickerActivity library(renderer, input);
+    library.onEnter();
+    library.render(RenderLock{});
+    dump(renderer, out, (std::string("chinese-library") + suffix).c_str());
+    TemPadRsvpActivity rsvp(renderer, input, "/books/daodejing.txt");
+    rsvp.onEnter();
+    rsvp.render(RenderLock{});
+    dump(renderer, out, (std::string("chinese-rsvp") + suffix).c_str());
+    const char* chapters[] = {"道德经", "上善若水。", "學而時習之"};
+    tempad::drawReaderListChrome(renderer, "目录", chapters, 3, 0, "LEFT PREV   RIGHT NEXT");
+    dump(renderer, out, (std::string("chinese-chapters") + suffix).c_str());
+
+    renderer.clearScreen();
+    const char* page =
+        "道可道，非常道。名可名，非常名。无名天地之始，有名万物之母。故常无欲，以观其妙；常有欲，以观其徼。"
+        "此两者，同出而异名，同谓之玄。玄之又玄，众妙之门。天下皆知美之为美，斯恶已；皆知善之为善，斯不善已。"
+        "故有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。是以圣人处无为之事，行不言之教。"
+        "万物作焉而不辞，生而不有，为而不恃，功成而弗居。夫唯弗居，是以不去。";
+    tempad::drawWrapped(renderer, NOTOSANS_16_FONT_ID, 16, 28, w - 32, 36, 18, page, true);
+    dump(renderer, out, (std::string("chinese-reader") + suffix).c_str());
+    const char* toc[] = {"第一章 道可道", "第二章 天下皆知美之为美", "第三章 不尚贤", "第四章 道冲", "第五章 天地不仁"};
+    tempad::drawReaderListChrome(renderer, "目录", toc, 5, 1, "LEFT PREV   RIGHT NEXT");
+    dump(renderer, out, (std::string("chinese-toc") + suffix).c_str());
+  };
+  chinese(480, 800, "-x4-480x800");
+  chinese(528, 792, "-x3-528x792");
 
   capture(480, 800, out, "-x4-480x800", false);
   capture(528, 792, out, "-x3-528x792", false);
