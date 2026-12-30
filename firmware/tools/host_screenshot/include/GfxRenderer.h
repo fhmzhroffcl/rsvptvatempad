@@ -32,11 +32,21 @@ class GfxRenderer {
                         EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
   const std::vector<uint8_t>& pixels() const { return px_; }
   bool savePgm(const char* path) const;
+  void clearTextBoxes();
+  int checkTextLayout(const char* screen, int margin = 2) const;
 
  private:
   int width_;
   int height_;
+  struct TextBox {
+    int x;
+    int y;
+    int w;
+    int h;
+    char text[48];
+  };
   mutable std::vector<uint8_t> px_;
+  mutable std::vector<TextBox> boxes_;
   std::map<int, EpdFontFamily> fonts_;
   const EpdFontFamily* font(int fontId) const;
   void drawGlyph(const EpdFont& face, const EpdGlyph& glyph, int baselineX, int baselineY, bool black) const;

@@ -150,6 +150,14 @@ static void testEarthCatalog() {
   CHECK(std::strcmp(tempad::earthAt(b).id, "e828") == 0);
   sim.backToReality();
   CHECK(sim.exitRequested);
+
+  tempad::TvaSim door;
+  door.selectCatalog(0);
+  CHECK(door.catalogIndex() == 0);
+  for (int i = 0; i < tempad::kEarthCount; ++i) door.stepCatalog(1);
+  CHECK(door.catalogIndex() == 0);
+  door.stepCatalog(-1);
+  CHECK(door.catalogIndex() == tempad::kEarthCount - 1);
 }
 
 int main() {

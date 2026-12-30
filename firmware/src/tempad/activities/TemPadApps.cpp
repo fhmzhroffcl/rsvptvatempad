@@ -77,7 +77,7 @@ void TemPadListActivity::render(RenderLock&&) {
   if (selected >= vis) start = selected - vis + 1;
   for (int i = start; i < n; ++i) {
     const int y = 54 + (i - start) * h;
-    if (y + h > renderer.getScreenHeight() - 28) break;
+    if (y + h > renderer.getScreenHeight() - 52) break;
     tempad::drawInvertedRow(renderer, y, h, rows[static_cast<size_t>(i)].c_str(), i == selected);
   }
   if (n == 0) renderer.drawCenteredText(UI_10_FONT_ID, renderer.getScreenHeight() / 2, tempad::t("EMPTY", "KOSONG"));
@@ -118,6 +118,8 @@ void TemPadTvaActivity::onEnter() {
 void TemPadTvaActivity::preview(tempad::TvaScreen screen, int progress, bool alert) {
   sim.preview(screen, progress, alert);
 }
+
+void TemPadTvaActivity::selectEarth(int catalogIndex) { sim.selectCatalog(catalogIndex); }
 
 static void openProgram(tempad::TvaSim& sim) {
   switch (sim.program) {
@@ -255,13 +257,15 @@ void TemPadTvaActivity::loop() {
   } else if (sim.screen != tempad::TvaScreen::Search && sim.screen != tempad::TvaScreen::Download) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Up) ||
         mappedInput.wasReleased(MappedInputManager::Button::Left)) {
-      sim.stepEarth(-1);
+      if (sim.screen == tempad::TvaScreen::Timeline) sim.stepCatalog(-1);
+      else sim.stepEarth(-1);
       requestUpdate();
       return;
     }
     if (mappedInput.wasReleased(MappedInputManager::Button::Down) ||
         mappedInput.wasReleased(MappedInputManager::Button::Right)) {
-      sim.stepEarth(1);
+      if (sim.screen == tempad::TvaScreen::Timeline) sim.stepCatalog(1);
+      else sim.stepEarth(1);
       requestUpdate();
       return;
     }
@@ -306,14 +310,14 @@ void TemPadTvaActivity::loop() {
           sim.open(tempad::TvaScreen::Download);
           sim.progress = 0;
         } else sim.openArchive();
-      } else if (tx < 44 && ty > 42) {
-        const int idx = (ty - 50) / 46;
+      } else if (tx < 52 && ty > 42) {
+        const int idx = (ty - 50) / 52;
         if (idx == 0) sim.open(tempad::TvaScreen::Monitor);
         else if (idx == 1) sim.open(tempad::TvaScreen::Lineup);
         else if (idx == 2) sim.open(tempad::TvaScreen::Identity);
         else if (idx == 3) sim.open(tempad::TvaScreen::Chrono);
         else if (idx == 4) sim.openTimeDoor();
-      } else if (ty > h - 64) {
+      } else if (ty > h - 78) {
         const int idx = (tx - 8) / ((w - 16) / 3);
         if (sim.screen == tempad::TvaScreen::Guide) {
           if (idx <= 0) sim.stepGuide(-1);
@@ -326,8 +330,8 @@ void TemPadTvaActivity::loop() {
           finish();
           return;
         }
-      } else if (sim.screen == tempad::TvaScreen::Monitor && ty >= 62 && ty < 154) {
-        sim.program = (ty - 62) / 18;
+      } else if (sim.screen == tempad::TvaScreen::Monitor && ty >= 94 && ty < 94 + 5 * tempad::kSmallLine) {
+        sim.program = (ty - 94) / tempad::kSmallLine;
         if (sim.program < 0) sim.program = 0;
         if (sim.program > 4) sim.program = 4;
         openProgram(sim);
@@ -399,7 +403,7 @@ void TemPadStatsActivity::render(RenderLock&&) {
   int y = 58;
   auto row = [&](const char* text) {
     renderer.drawText(UI_10_FONT_ID, 14, y, text, true);
-    y += 22;
+    y += 28;
   };
   snprintf(line, sizeof(line), "%s  %u min", tempad::t("TIME READ", "MASA BACA"), s.secondsRead / 60);
   row(line);
@@ -416,7 +420,7 @@ void TemPadStatsActivity::render(RenderLock&&) {
 
   uint32_t maxW = 1;
   for (int i = 0; i < 7; ++i) maxW = std::max(maxW, s.dayWords[i]);
-  const int base = renderer.getScreenHeight() - 48;
+  const int base = renderer.getScreenHeight() - 58;
   const int bw = (renderer.getScreenWidth() - 40) / 7;
   for (int i = 0; i < 7; ++i) {
     const int bh = static_cast<int>((s.dayWords[i] * 70) / maxW);
@@ -487,7 +491,7 @@ void TemPadTimerActivity::render(RenderLock&&) {
   char buf[32];
   snprintf(buf, sizeof(buf), "%02d:%02d", remainSec / 60, remainSec % 60);
   renderer.drawCenteredText(UI_12_FONT_ID, renderer.getScreenHeight() / 2 - 10, buf, true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, renderer.getScreenHeight() / 2 + 20,
+  renderer.drawCenteredText(SMALL_FONT_ID, renderer.getScreenHeight() / 2 + 28,
                             onBreak ? tempad::t("BREAK", "REHAT") : tempad::t("FOCUS", "FOKUS"));
   tempad::drawFooter(renderer, tempad::t("OK START/PAUSE  U/D MINUTES", "OK MULA/JEDA  AT/BA MINIT"));
   renderer.displayBuffer();

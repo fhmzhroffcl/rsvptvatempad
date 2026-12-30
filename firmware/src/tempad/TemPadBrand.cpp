@@ -128,8 +128,8 @@ void drawBootSplash(GfxRenderer& renderer, int direction) {
   renderer.clearScreen();
   const int mark = w < h ? w / 3 : h / 3;
   drawLogo(renderer, (w - mark) / 2, h / 2 - mark / 2 - 24, mark, direction, true);
-  renderer.drawCenteredText(UI_12_FONT_ID, h / 2 + mark / 2 - 8, "RSVP TEMPAD", true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, h / 2 + mark / 2 + 16, orgFull());
+  renderer.drawCenteredText(UI_12_FONT_ID, h / 2 + mark / 2 - 4, "RSVP TEMPAD", true, EpdFontFamily::BOLD);
+  renderer.drawCenteredText(SMALL_FONT_ID, h / 2 + mark / 2 + 28, orgFull());
   renderer.drawCenteredText(SMALL_FONT_ID, h - 28, builtBy());
 }
 

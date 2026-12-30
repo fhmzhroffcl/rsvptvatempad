@@ -275,6 +275,31 @@ void TvaSim::select(int index) {
   exitRequested = false;
 }
 
+void TvaSim::selectCatalog(int catalogIndex) {
+  catalogIndex = clampIndex(catalogIndex);
+  const EarthRecord& earth = earthAt(catalogIndex);
+  if (earthIsComics(earth)) filter = EarthFilter::Comics;
+  else if (earthLostCatalog(earth) || pruned_[catalogIndex]) filter = EarthFilter::Pruned;
+  else filter = EarthFilter::Mcu;
+  const int n = filterCount();
+  selected = 0;
+  for (int i = 0; i < n; ++i) {
+    if (catalogAtFilter(i) == catalogIndex) {
+      selected = i;
+      break;
+    }
+  }
+  exitRequested = false;
+}
+
+void TvaSim::stepCatalog(int delta) {
+  int idx = catalogIndex() + delta;
+  idx %= kEarthCount;
+  if (idx < 0) idx += kEarthCount;
+  selectCatalog(idx);
+  rotate(delta);
+}
+
 void TvaSim::stepEarth(int delta) {
   const int n = filterCount();
   if (n <= 0) return;

@@ -46,6 +46,7 @@ class TemPadTvaActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   void preview(tempad::TvaScreen screen, int progress, bool alert);
+  void selectEarth(int catalogIndex);
 };
 
 class TemPadGuideActivity final : public Activity {
