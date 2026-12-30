@@ -94,6 +94,9 @@ class SdCardFont {
   // Returns true if advance table is populated for at least one style.
   bool hasAdvanceTable() const;
 
+  // Drop every resident buffer. The object can be loaded again afterwards.
+  void unload() { freeAll(); }
+
   // Free mini data for all styles and restore stub EpdFontData.
   // Preserves the persistent advance cache so repeated layout passes can reuse
   // previously fetched metrics.

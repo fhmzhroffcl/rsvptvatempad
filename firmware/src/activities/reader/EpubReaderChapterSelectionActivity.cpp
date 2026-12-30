@@ -22,7 +22,6 @@ EpubReaderChapterSelectionActivity::EpubReaderChapterSelectionActivity(GfxRender
       currentTocIndex(currentTocIndex) {}
 
 void EpubReaderChapterSelectionActivity::onEnter() {
-  tempad::ensureCjkFonts(renderer);
   UiListActivity::onEnter();
 
   // The reader underneath pins its page-render glyph arenas while this

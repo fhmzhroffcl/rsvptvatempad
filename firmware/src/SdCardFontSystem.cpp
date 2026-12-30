@@ -133,7 +133,8 @@ void snapFontPointSizeTo(const uint8_t availablePointSize) {
   if (availablePointSize == 0 || availablePointSize == SETTINGS.fontPointSize) return;
   LOG_DBG("SDFS", "Font size %u unavailable, snapping to %u", SETTINGS.fontPointSize, availablePointSize);
   SETTINGS.fontPointSize = availablePointSize;
-  SETTINGS.saveToFile();
+  // A borrowed Chinese face must not rewrite the saved reader size.
+  if (SETTINGS.sessionSdFontFamily[0] == '\0') SETTINGS.saveToFile();
 }
 
 // Built-in UI fonts and their physical point sizes (at 150 DPI, matching the
@@ -279,7 +280,7 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer, [[maybe_unused]] cons
   }
 
 #if CROSSPOINT_VECTOR_FONTS
-  const char* wantedFamily = SETTINGS.sdFontFamilyName;
+  const char* wantedFamily = SETTINGS.readerSdFontFamily();
   const char* savedUiFamily = SETTINGS.uiFontFamilyName;
   if (!*savedUiFamily || (uiFontRecoveryPending_ && strcmp(savedUiFamily, activeUiFontName_) == 0)) {
     uiFontRecoveryPending_ = false;
@@ -311,7 +312,7 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer, [[maybe_unused]] cons
 }
 
 void SdCardFontSystem::ensureReaderFontLoaded(GfxRenderer& renderer, const bool registryWasDirty) {
-  const char* wantedFamily = SETTINGS.sdFontFamilyName;
+  const char* wantedFamily = SETTINGS.readerSdFontFamily();
 #if CROSSPOINT_VECTOR_FONTS
   // Vector (.ttf/.otf) family selected: route through the FreeInkFont path and
   // drop any pre-rasterized (.cpfont) font that was loaded.
@@ -354,7 +355,7 @@ void SdCardFontSystem::ensureReaderFontLoaded(GfxRenderer& renderer, const bool 
     const auto* family = registry_.findFamily(wantedFamily);
     if (!family) {
       unloadCpfonts(renderer);
-      handleMissingFamily();
+      if (SETTINGS.sessionSdFontFamily[0] == '\0') handleMissingFamily();
       return;
     }
     const auto* selected = family->findNearestSize(SETTINGS.fontPointSize);
@@ -379,9 +380,9 @@ void SdCardFontSystem::ensureReaderFontLoaded(GfxRenderer& renderer, const bool 
       LOG_DBG("SDFS", "Loaded SD font family: %s", wantedFamily);
     } else {
       LOG_ERR("SDFS", "Failed to load SD font family: %s (clearing)", wantedFamily);
-      SETTINGS.clearSdFontFamily();
+      if (SETTINGS.sessionSdFontFamily[0] == '\0') SETTINGS.clearSdFontFamily();
     }
-  } else {
+  } else if (SETTINGS.sessionSdFontFamily[0] == '\0') {
     handleMissingFamily();
   }
 }

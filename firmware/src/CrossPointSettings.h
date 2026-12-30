@@ -376,6 +376,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerMenuStyle = READER_MENU_LIST;
   // SD card font family name (empty = use built-in fontFamily)
   char sdFontFamilyName[32] = "";
+  // Not saved. A Chinese book can borrow NotoSansCJK for this session only.
+  char sessionSdFontFamily[32] = "";
+  const char* readerSdFontFamily() const {
+    return sessionSdFontFamily[0] != '\0' ? sessionSdFontFamily : sdFontFamilyName;
+  }
   // SD card font family to use for the whole UI (menus, home);
   // empty = the built-in UI font. Bound to the UI font slots at boot and on
   // change. Independent of the reader font above.

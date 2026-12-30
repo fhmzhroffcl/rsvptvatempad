@@ -606,7 +606,9 @@ bool FileBrowserActivity::handleButtons() {
 }
 
 void FileBrowserActivity::render(RenderLock&& lock) {
-  tempad::ensureCjkFonts(renderer);
+  for (const auto& name : files) {
+    if (tempad::ensureUiCjkFallback(renderer, UI_10_FONT_ID, name.c_str())) break;
+  }
   if (optionPopup.processRender(renderer, mappedInput)) return;
   UiListActivity::render(std::move(lock));
 }

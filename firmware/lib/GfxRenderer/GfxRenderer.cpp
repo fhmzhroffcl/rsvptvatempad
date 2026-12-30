@@ -163,6 +163,11 @@ const uint8_t* GfxRenderer::getGlyphBitmap(const GlyphBitmapSource& source, cons
 
 void GfxRenderer::ensureSdCardFontReady(int fontId, const char* utf8Text, uint8_t styleMask) const {
   auto it = sdCardFonts_.find(fontId);
+  if (it == sdCardFonts_.end()) {
+    const auto fb = glyphFallbackIds_.find(fontId);
+    if (fb != glyphFallbackIds_.end()) ensureSdCardFontReady(fb->second, utf8Text, styleMask);
+    return;
+  }
   if (it != sdCardFonts_.end()) {
     std::string shaped;
     appendShapedRtlTokens(utf8Text, shaped);
@@ -182,6 +187,14 @@ void GfxRenderer::ensureSdCardFontReady(const int fontId, const char* const* seg
                                         const size_t segmentCount, const bool includeSpace, const bool includeHyphen,
                                         const uint8_t styleMask, const bool includeSmallCaps) const {
   auto it = sdCardFonts_.find(fontId);
+  if (it == sdCardFonts_.end()) {
+    const auto fb = glyphFallbackIds_.find(fontId);
+    if (fb != glyphFallbackIds_.end()) {
+      ensureSdCardFontReady(fb->second, segments, segmentLens, segmentCount, includeSpace, includeHyphen, styleMask,
+                            includeSmallCaps);
+    }
+    return;
+  }
   if (it != sdCardFonts_.end()) {
     // Augment the persistent advance-only table for layout measurement.
     // The table survives across paragraphs/sections (capped per font), so
@@ -368,7 +381,10 @@ void GfxRenderer::prewarmFallbackText(const int fontId, const TextGetter getter,
   int fallbackFontId = fontId;
   const auto primary = fontMap.find(fontId);
   if (primary == fontMap.end()) return;
-  if (!primary->second.hasGlyphFallback()) {
+  if (primary->second.hasGlyphFallback()) {
+    const auto fb = glyphFallbackIds_.find(fontId);
+    if (fb != glyphFallbackIds_.end()) fallbackFontId = fb->second;
+  } else if (!primary->second.hasGlyphFallback()) {
     // Default can redirect a whole string to the reader's SD font.
     for (uint32_t i = 0; i < textCount && fallbackFontId == fontId; i++) {
       const char* text = getter(ctx, i);
@@ -811,6 +827,8 @@ void GfxRenderer::drawVisualText(const int fontId, const int resolvedFontId, con
   const int smallFontId = (style & EpdFontFamily::SMALL_CAPS) ? smallCapsFontId(resolvedFontId) : 0;
   if (fontCacheManager_ && fontCacheManager_->isScanning()) {
     fontCacheManager_->recordText(renderedText, resolvedFontId, style);
+    const auto glyphFb = glyphFallbackIds_.find(resolvedFontId);
+    if (glyphFb != glyphFallbackIds_.end()) fontCacheManager_->recordText(renderedText, glyphFb->second, style);
     if (smallFontId != 0) fontCacheManager_->recordText(renderedText, smallFontId, style);
     return;
   }

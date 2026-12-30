@@ -85,18 +85,40 @@ int BookSource::chapterStart(int chapter) const {
 }
 
 bool BookSource::loadTxt() {
+  HalFile file;
+  if (!Storage.openFileForRead("TMPD", path_, file)) return false;
+  uint8_t sample[2048];
+  const int sampleN = file.read(sample, sizeof(sample));
+  const auto encoding = cjk::sniffEncoding(sample, sampleN > 0 ? static_cast<size_t>(sampleN) : 0);
+  file.seek(0);
   std::string text;
-  if (!readCapped(path_, text, 192 * 1024)) return false;
-  const auto encoding = cjk::sniffEncoding(reinterpret_cast<const uint8_t*>(text.data()), text.size());
-  text.resize(cjk::trimIncompleteTail(text, encoding));
-  if (encoding != cjk::TextEncoding::Utf8) {
-    std::string decoded;
+  constexpr size_t kCap = 192 * 1024;
+  if (encoding == cjk::TextEncoding::Utf8) {
+    const size_t n = std::min(kCap, file.size());
+    text.assign(n, '\0');
+    if (n > 0 && file.read(&text[0], n) != static_cast<int>(n)) {
+      file.close();
+      return false;
+    }
+    text.resize(cjk::trimIncompleteTail(text, encoding));
+    if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB &&
+        static_cast<unsigned char>(text[2]) == 0xBF) {
+      text.erase(0, 3);
+    }
+  } else {
     std::string carry;
-    cjk::decodeChunk(encoding, reinterpret_cast<const uint8_t*>(text.data()), text.size(), carry, decoded, true);
-    text.swap(decoded);
-  } else if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) {
-    text.erase(0, 3);
+    uint8_t chunk[1024];
+    while (text.size() < kCap) {
+      const int n = file.read(chunk, sizeof(chunk));
+      if (n <= 0) break;
+      cjk::decodeChunk(encoding, chunk, static_cast<size_t>(n), carry, text, false);
+    }
+    const uint8_t empty = 0;
+    cjk::decodeChunk(encoding, &empty, 0, carry, text, true);
+    if (text.size() > kCap) text.resize(cjk::trimIncompleteTail(text.substr(0, kCap), cjk::TextEncoding::Utf8));
   }
+  file.close();
+  if (text.empty()) return false;
   title_ = path_;
   const auto slash = title_.find_last_of('/');
   if (slash != std::string::npos) title_ = title_.substr(slash + 1);

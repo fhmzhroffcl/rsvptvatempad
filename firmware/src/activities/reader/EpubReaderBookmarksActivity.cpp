@@ -300,7 +300,6 @@ void EpubReaderBookmarksActivity::buildScreen(UiScreen& screen) {
 }
 
 void EpubReaderBookmarksActivity::render(RenderLock&&) {
-  tempad::ensureCjkFonts(renderer);
   renderer.clearScreen();
 
   const auto pageWidth = renderer.getScreenWidth();

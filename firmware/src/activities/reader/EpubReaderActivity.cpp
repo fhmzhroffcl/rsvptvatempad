@@ -297,6 +297,7 @@ bool EpubReaderActivity::loadBook() {
     return false;
   }
   epub = std::move(loadedEpub);
+  tempad::prepareChineseBook(renderer, *epub);
   vocabularyMetadata.reset();
 #if CROSSPOINT_VECTOR_FONTS
   bookFontSystem.open(epub, renderer);
@@ -1764,7 +1765,6 @@ bool EpubReaderActivity::skipLoopDelay() {
 void EpubReaderActivity::renderBook() {
   currentPageLinks.clear();
   if (!epub) return;
-  tempad::ensureCjkFonts(renderer);
   // A radio start in flight takes ~50 KB while the stack comes up: the page waits for it rather than
   // take the heap beside it (X3: abort() in a page restore at free 22,676 B). About 20 ms, once a visit.
   bleturner::settleStart();
@@ -2237,22 +2237,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   // its own SD pass after the scope ends.
   renderStatusBar();
   scope.endScanAndPrewarm();
-  if (!tempad::cjkPackReady() && epub) {
-    bool chinese = tempad::cjk::containsCjk(epub->getTitle().c_str());
-    const int toc = epub->getTocIndexForSpineIndex(currentSpineIndex);
-    if (!chinese && toc >= 0) chinese = tempad::cjk::containsCjk(epub->getTocItem(toc).title.c_str());
-    if (!chinese) {
-      size_t size = 0;
-      const auto item = epub->getSpineItem(currentSpineIndex);
-      uint8_t* bytes = epub->readItemContentsToBytes(item.href, &size, true);
-      if (bytes) {
-        const size_t n = size < 2048 ? size : 2048;
-        std::string sample(reinterpret_cast<char*>(bytes), n);
-        free(bytes);
-        chinese = tempad::cjk::containsCjk(sample.c_str());
-      }
-    }
-    if (chinese) renderer.drawText(SMALL_FONT_ID, 8, renderer.getScreenHeight() - 36, tempad::cjkMissingMessage(), true);
+  if (tempad::chineseBookActive() && !tempad::cjkPackReady()) {
+    renderer.drawText(SMALL_FONT_ID, 8, renderer.getScreenHeight() - 36, tempad::cjkMissingMessage(), true);
   }
   const auto tPrewarm = millis();
 

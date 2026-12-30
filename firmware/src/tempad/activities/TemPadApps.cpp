@@ -76,7 +76,7 @@ void TemPadListActivity::render(RenderLock&&) {
   for (const auto& row : rows) {
     if (tempad::cjk::containsCjk(row.c_str())) {
       sawCjk = true;
-      tempad::preferCjkFallback(renderer, row.c_str());
+      tempad::ensureUiCjkFallback(renderer, UI_10_FONT_ID, row.c_str());
     }
   }
   if (sawCjk && !tempad::cjkPackReady()) {

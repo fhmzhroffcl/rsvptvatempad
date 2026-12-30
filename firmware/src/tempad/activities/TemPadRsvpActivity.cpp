@@ -278,7 +278,7 @@ void TemPadRsvpActivity::drawOrp(const tempad::rsvp::Chunk& chunk) {
   }
   if (tempad::cjk::containsCjk(chunk.display.c_str())) {
     // Bionic/ORP splitting would cut a UTF-8 character. Show the short group intact.
-    tempad::preferCjkFallback(renderer, chunk.display.c_str());
+    tempad::ensureUiCjkFallback(renderer, UI_12_FONT_ID, chunk.display.c_str());
     renderer.drawCenteredText(UI_12_FONT_ID, cy, chunk.display.c_str(), true, EpdFontFamily::BOLD);
     return;
   }
