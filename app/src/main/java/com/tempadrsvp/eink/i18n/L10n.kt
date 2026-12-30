@@ -167,7 +167,30 @@ object L10n {
     fun sectionKeys(): String = t("KEYS", "KEKUNCI")
     fun onboardingStep(step: Int, total: Int = 4): String =
         t("STEP $step / $total", "LANGKAH $step / $total")
-    fun versionLabel(): String = "TemPad RSVP  v5.1"
+    fun versionLabel(): String = "TemPad RSVP  v5.2.4"
+    fun bookmarks(): String = t("BOOKMARKS", "PENANDA")
+    fun bookmark(): String = t("BOOKMARK", "PENANDA")
+    fun chapters(): String = t("CHAPTERS", "BAB")
+    fun contents(): String = t("CONTENTS", "KANDUNGAN")
+    fun prevChapter(): String = t("PREV CHAP", "BAB SEBELUM")
+    fun nextChapter(): String = t("NEXT CHAP", "BAB SETERUS")
+    fun rename(): String = t("RENAME", "NAMA SEMULA")
+    fun delete(): String = t("DELETE", "PADAM")
+    fun jumpTo(): String = t("JUMP", "LOMPAT")
+    fun bookmarkSaved(): String = t("BOOKMARK SAVED", "PENANDA DISIMPAN")
+    fun noBookmarks(): String = t("NO BOOKMARKS", "TIADA PENANDA")
+    fun backToReality(): String = t("BACK TO REALITY", "KEMBALI REALITI")
+    fun incursionAlert(): String = t("INCURSION ALERT", "AMARAN INKURSI")
+    fun collisionWarning(): String = t("WARNING: COLLISION DETECTED", "AMARAN: PERLANGGARAN DIKESAN")
+    fun selectProgram(): String = t("SELECT PROGRAM", "PILIH PROGRAM")
+    fun searching(): String = t("SEARCHING..", "MENCARI..")
+    fun downloading(): String = t("DOWNLOADING", "MEMUAT TURUN")
+    fun confirmIdentity(): String = t("CONFIRM IDENTITY", "SAHKAN IDENTITI")
+    fun variantDetected(): String = t("VARIANT DETECTED", "VARIAN DIKESAN")
+    fun redline(): String = t("REDLINE IMMINENT", "GARIS MERAH HAMPIR")
+    fun prunedEarths(): String = t("PRUNED EARTHS", "BUMI DIPANGKAS")
+    fun earthLineup(): String = t("EARTH LINEUP", "BARISAN BUMI")
+    fun chronomonitor(): String = t("CHRONOMONITOR", "KRONOMONITOR")
     fun hardware(): String = "XTEINK S4 · Rockchip RK3326 · 32-bit Android 11 Go · 800×480 E-Ink"
     fun repo(): String = "github.com/fhmzhroffcl/rsvptvatempad"
     fun credits(): String = t(

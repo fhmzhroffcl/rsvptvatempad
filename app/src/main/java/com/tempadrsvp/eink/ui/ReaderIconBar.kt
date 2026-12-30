@@ -19,8 +19,9 @@ class ReaderIconBar @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    fun interface Listener {
+    interface Listener {
         fun onAction(id: String)
+        fun onLongAction(id: String) {}
     }
 
     private val rule = Paint().apply {
@@ -81,7 +82,7 @@ class ReaderIconBar @JvmOverloads constructor(
         Slot("FASTER", StrokeIcon.FASTER, L10n.t("FAST", "LAJU"), 1, false),
         Slot("BACK", StrokeIcon.BACK_WORD, L10n.t("BACK", "BALIK"), 1, false),
         Slot("CHAPTER", StrokeIcon.CHAPTER, L10n.t("CHAP", "BAB"), 2, false),
-        Slot("MARK", StrokeIcon.BOOKMARK, L10n.t("MARK", "TANDA"), 2, bookmarked),
+        Slot("MARK", StrokeIcon.BOOKMARK, L10n.bookmarks(), 2, bookmarked),
         Slot("MODE", null, modeBadge, 3, false),
         Slot("CLR", null, "CLR", 3, false),
         Slot("SET", StrokeIcon.SETTINGS, L10n.set(), 3, false)
@@ -125,13 +126,27 @@ class ReaderIconBar @JvmOverloads constructor(
         }
     }
 
+    private var downAt = 0L
+    private var downId = ""
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_UP) {
-            val items = slots()
-            val slot = width / items.size.toFloat()
-            val idx = (event.x / slot).toInt().coerceIn(0, items.lastIndex)
-            listener?.onAction(items[idx].id)
-            return true
+        val items = slots()
+        val slot = width / items.size.toFloat()
+        val idx = (event.x / slot).toInt().coerceIn(0, items.lastIndex)
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                downAt = event.eventTime
+                downId = items[idx].id
+            }
+            MotionEvent.ACTION_UP -> {
+                val id = items[idx].id
+                val held = event.eventTime - downAt
+                if (held >= 450L && (id == "MARK" || id == "CHAPTER")) {
+                    listener?.onLongAction(id)
+                } else {
+                    listener?.onAction(id)
+                }
+            }
         }
         return true
     }

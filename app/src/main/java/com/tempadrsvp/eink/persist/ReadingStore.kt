@@ -42,7 +42,12 @@ data class AppSettings(
     val volKeyMode: Int = RsvpOptions.KEYS_SENTENCE,
     val jumpSize: Int = RsvpOptions.JUMP_SENTENCE,
     val language: String = "en",
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val keyDebug: Boolean = false,
+    val prunedEarthIds: String = "",
+    val incursionFreq: String = "CALM",
+    val coverStyle: String = "FS"
 )
 
 /**
@@ -74,7 +79,12 @@ class ReadingStore(private val kv: KeyValueStore) {
         volKeyMode = kv.getInt(KEY_VOL, RsvpOptions.KEYS_SENTENCE).coerceIn(0, 2),
         jumpSize = kv.getInt(KEY_JUMP, RsvpOptions.JUMP_SENTENCE).coerceIn(0, 2),
         language = kv.getString(KEY_LANG, "en").let { if (it == "bm") "bm" else "en" },
-        onboardingCompleted = kv.getBoolean(KEY_ONBOARDING, false)
+        onboardingCompleted = kv.getBoolean(KEY_ONBOARDING, false),
+        reducedMotion = kv.getBoolean(KEY_REDUCED_MOTION, false),
+        keyDebug = kv.getBoolean(KEY_KEY_DEBUG, false),
+        prunedEarthIds = kv.getString(KEY_PRUNED_EARTHS, "") ?: "",
+        incursionFreq = kv.getString(KEY_INCURSION_FREQ, "CALM") ?: "CALM",
+        coverStyle = kv.getString(KEY_COVER_STYLE, "FS") ?: "FS"
     )
 
     fun saveSettings(settings: AppSettings) {
@@ -103,6 +113,11 @@ class ReadingStore(private val kv: KeyValueStore) {
         kv.putInt(KEY_JUMP, settings.jumpSize.coerceIn(0, 2))
         kv.putString(KEY_LANG, if (settings.language == "bm") "bm" else "en")
         kv.putBoolean(KEY_ONBOARDING, settings.onboardingCompleted)
+        kv.putBoolean(KEY_REDUCED_MOTION, settings.reducedMotion)
+        kv.putBoolean(KEY_KEY_DEBUG, settings.keyDebug)
+        kv.putString(KEY_PRUNED_EARTHS, settings.prunedEarthIds)
+        kv.putString(KEY_INCURSION_FREQ, settings.incursionFreq)
+        kv.putString(KEY_COVER_STYLE, settings.coverStyle)
     }
 
     fun saveProgress(progress: ReadingProgress) {
@@ -164,11 +179,123 @@ class ReadingStore(private val kv: KeyValueStore) {
         }
     }
 
+    /** Legacy single-slot write. Adds or replaces the bookmark at [wordIndex]. */
     fun saveBookmark(bookId: String, wordIndex: Int) {
-        kv.putInt(bookmarkKey(bookId), wordIndex.coerceAtLeast(0))
+        val existing = loadBookmarks(bookId)
+        if (existing.any { it.wordIndex == wordIndex }) {
+            kv.putInt(bookmarkKey(bookId), wordIndex.coerceAtLeast(0))
+            return
+        }
+        addBookmark(
+            Bookmark(
+                id = "legacy-$wordIndex",
+                bookId = bookId,
+                wordIndex = wordIndex.coerceAtLeast(0),
+                chapterName = "",
+                percent = 0,
+                snippet = "",
+                timestamp = 0L,
+                label = ""
+            )
+        )
     }
 
-    fun loadBookmark(bookId: String): Int = kv.getInt(bookmarkKey(bookId), -1)
+    /** Latest bookmark word index, or the migrated legacy slot. */
+    fun loadBookmark(bookId: String): Int {
+        val marks = loadBookmarks(bookId)
+        if (marks.isNotEmpty()) return marks.maxBy { it.timestamp }.wordIndex
+        return kv.getInt(bookmarkKey(bookId), -1)
+    }
+
+    fun loadBookmarks(bookId: String): List<Bookmark> {
+        migrateLegacyBookmark(bookId)
+        val raw = kv.getString(bookmarksKey(bookId), null) ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return raw.split('\n').mapNotNull { line -> decodeBookmark(bookId, line) }
+            .sortedBy { it.wordIndex }
+    }
+
+    fun addBookmark(mark: Bookmark): List<Bookmark> {
+        val list = loadBookmarks(mark.bookId).toMutableList()
+        list.removeAll { it.id == mark.id || it.wordIndex == mark.wordIndex }
+        list.add(mark)
+        saveBookmarks(mark.bookId, list)
+        return loadBookmarks(mark.bookId)
+    }
+
+    fun deleteBookmark(bookId: String, id: String): List<Bookmark> {
+        val list = loadBookmarks(bookId).filterNot { it.id == id }
+        saveBookmarks(bookId, list)
+        if (list.isEmpty()) kv.remove(bookmarkKey(bookId))
+        return list
+    }
+
+    fun renameBookmark(bookId: String, id: String, label: String): List<Bookmark> {
+        val list = loadBookmarks(bookId).map {
+            if (it.id == id) it.copy(label = label.trim()) else it
+        }
+        saveBookmarks(bookId, list)
+        return list
+    }
+
+    fun bookmarkAt(bookId: String, wordIndex: Int): Bookmark? =
+        loadBookmarks(bookId).firstOrNull { it.wordIndex == wordIndex }
+
+    private fun saveBookmarks(bookId: String, marks: List<Bookmark>) {
+        val encoded = marks.sortedBy { it.wordIndex }.joinToString("\n") { encodeBookmark(it) }
+        kv.putString(bookmarksKey(bookId), encoded)
+    }
+
+    private fun migrateLegacyBookmark(bookId: String) {
+        val legacy = kv.getInt(bookmarkKey(bookId), -1)
+        if (legacy < 0) return
+        val raw = kv.getString(bookmarksKey(bookId), null)
+        if (!raw.isNullOrBlank()) {
+            kv.remove(bookmarkKey(bookId))
+            return
+        }
+        val mark = Bookmark(
+            id = "migrated-$legacy",
+            bookId = bookId,
+            wordIndex = legacy,
+            chapterName = "",
+            percent = 0,
+            snippet = "",
+            timestamp = 0L,
+            label = "MIGRATED"
+        )
+        kv.putString(bookmarksKey(bookId), encodeBookmark(mark))
+        kv.remove(bookmarkKey(bookId))
+    }
+
+    private fun encodeBookmark(mark: Bookmark): String = listOf(
+        ReadingStore.escape(mark.id),
+        mark.wordIndex.coerceAtLeast(0).toString(),
+        ReadingStore.escape(mark.chapterName),
+        mark.percent.coerceIn(0, 100).toString(),
+        ReadingStore.escape(mark.snippet),
+        mark.timestamp.toString(),
+        ReadingStore.escape(mark.label)
+    ).joinToString("|")
+
+    private fun decodeBookmark(bookId: String, line: String): Bookmark? {
+        val parts = ReadingStore.splitEscaped(line)
+        if (parts.size < 6) return null
+        return try {
+            Bookmark(
+                id = ReadingStore.unescape(parts[0]),
+                bookId = bookId,
+                wordIndex = parts[1].toInt().coerceAtLeast(0),
+                chapterName = ReadingStore.unescape(parts[2]),
+                percent = parts[3].toInt().coerceIn(0, 100),
+                snippet = ReadingStore.unescape(parts[4]),
+                timestamp = parts[5].toLong(),
+                label = parts.getOrNull(6)?.let { ReadingStore.unescape(it) }.orEmpty()
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun savePasteText(text: String) {
         kv.putString(KEY_PASTE, text)
@@ -181,6 +308,9 @@ class ReadingStore(private val kv: KeyValueStore) {
 
     private fun bookmarkKey(bookId: String): String =
         "bookmark:" + bookId.hashCode().toUInt().toString(16)
+
+    private fun bookmarksKey(bookId: String): String =
+        "bookmarks:" + bookId.hashCode().toUInt().toString(16)
 
     companion object {
         const val KEY_WPM = "wpm"
@@ -207,6 +337,11 @@ class ReadingStore(private val kv: KeyValueStore) {
         const val KEY_JUMP = "jumpSize"
         const val KEY_LANG = "language"
         const val KEY_ONBOARDING = "onboarding_completed"
+        const val KEY_REDUCED_MOTION = "reducedMotion"
+        const val KEY_KEY_DEBUG = "keyDebug"
+        const val KEY_PRUNED_EARTHS = "prunedEarthIds"
+        const val KEY_INCURSION_FREQ = "incursionFreq"
+        const val KEY_COVER_STYLE = "coverStyle"
         const val MAX_RECENTS = 12
         val AUTO_CLEAR_OPTIONS = RsvpOptions.AUTO_CLEAR
 

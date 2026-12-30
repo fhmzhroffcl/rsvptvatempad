@@ -56,6 +56,32 @@ Offline RSVP reader for the **XTEINK S4** e-ink terminal, styled as a TVA TemPad
 
 ![TVA TemPad simulation](docs/screenshots/tempad-tva-sim-800x480.png)
 
+![TVA search](docs/screenshots/tempad-tva-search-800x480.png)
+
+![TVA monitor](docs/screenshots/tempad-tva-monitor-800x480.png)
+
+![Incursion alert](docs/screenshots/tempad-tva-alert-800x480.png)
+
+![Incursion collision](docs/screenshots/tempad-tva-incursion-800x480.png)
+
+![Earth lineup](docs/screenshots/tempad-tva-lineup-800x480.png)
+
+![Time Door timeline](docs/screenshots/tempad-tva-timeline-800x480.png)
+
+![Time Door, selected branch](docs/screenshots/tempad-tva-timeline-selected-800x480.png)
+
+![Pruned Earth archive](docs/screenshots/tempad-tva-archive-800x480.png)
+
+![O.B. guidebook](docs/screenshots/tempad-tva-guidebook-800x480.png)
+
+![Bookmarks](docs/screenshots/tempad-bookmarks-800x480.png)
+
+![Bookmarks, empty](docs/screenshots/tempad-bookmarks-empty-800x480.png)
+
+![Bookmarks, Bahasa Melayu](docs/screenshots/tempad-bookmarks-bm-800x480.png)
+
+![Chapters](docs/screenshots/tempad-chapters-800x480.png)
+
 ![Splash, settled on the Direction A lockup](docs/screenshots/tempad-splash-800x480.png)
 
 ![Book loading, Direction A](docs/screenshots/tempad-loading-800x480.png)
@@ -67,13 +93,16 @@ Offline RSVP reader for the **XTEINK S4** e-ink terminal, styled as a TVA TemPad
 - Dedicated **PREV / NEXT** pagination (`SEBELUM` / `SETERUS`) with `PAGE n / n`.
 - Instant **EN / BM** toggle on the header, Settings, and onboarding. Bahasa Melayu uses PVM, Garis Masa Suci, Pangkas, and the rest of the terminal copy.
 - Horizontal e-ink RSVP with ORP, Center, Bionic, and Context modes, phrase chunking, WPM 100–900, and a scrubbable Sacred Timeline that prunes finished pages.
+- Library list shows a large cover, title, and author on each row. New books fetch a published cover (Open Library, then Google Books), then a 1-bit TVA case-file frame. Settings can change the dither style. Long-press a book for **FIND ANOTHER COVER**, **USE EMBEDDED**, or **KEEP ORIGINAL COVER**. Titles matching Dark Reign keep the original cover.
 - Reader and Home controls use the official RSVP TemPad vector icons, tinted black or white, on the hairline command strips.
 - Splash and book loading step through the three 1-bit logo directions (branching thread, time loop, word stream) at 400ms, then the splash settles on the Direction A lockup.
-- **TVA TemPad Simulation**: inspect branches, prune a nexus, open a Time Door, and read the O.B. guidebook in RSVP.
+- **TVA TemPad Simulation**: named Earths with a swipeable 1-bit globe, MCU / COMICS / PRUNED filters, a live Chronomonitor, an event-driven incursion badge, a branching Time Door, readable Archive case files, and the O.B. guidebook. **BACK TO REALITY** leaves TVA mode. The Time Door opens as a stepped portal, grows branches, and can travel or prune a selected Earth.
+- **Bookmarks**: Mark and the old single bookmark were the same control, so they are one **BOOKMARKS / PENANDA** feature. Tap the bookmark button to save the current word, chapter, percent, snippet, and time. Long-press that button, or long-press volume/page down, to open the list. Jump, rename, and delete. Long-press a book in the Archive for the same list. An older single bookmark is migrated into the list.
+- **Chapters**: tap **CHAP** for contents from the EPUB TOC/nav, PDF outline, or TXT headings, with spine, page-range, and percent fallbacks. The reader HUD shows the current chapter. Previous and next chapter are on the contents screen.
 - Framed book-loading overlay with calibrating, extracting, and indexing steps.
 - First-run onboarding, plus **RUN ONBOARDING / ULANG PANDUAN MULA** in Settings.
 - Static TVA splash, then a 1-bit stepped boot sequence on onboarding. The reader itself stays animation-free.
-- Settings **ABOUT / PERIHAL**: TemPad RSVP v5.1, hardware line, repository, and credits.
+- Settings **ABOUT / PERIHAL**: TemPad RSVP v5.2.4, hardware line, repository, and credits. Incursion frequency is Off / Calm / Normal / Chaos, default Calm.
 
 ### Tech stack
 
@@ -82,7 +111,8 @@ Offline RSVP reader for the **XTEINK S4** e-ink terminal, styled as a TVA TemPad
 - PDFBox-Android and `PdfRenderer` for PDF text and covers
 - Jsoup EPUB spine extraction
 - Spritz-style ORP focal alignment
-- SharedPreferences for reading position, settings, language, and bookmarks
+- SharedPreferences for reading position, settings, language, and per-book bookmark lists
+- Earth source notes: `docs/earths.md`
 
 ### Build
 
@@ -102,7 +132,7 @@ On first launch, grant storage access so the terminal can scan `/storage/emulate
 
 ### Controls
 
-- Home: tap a cover to open. **RESUME** returns to the last book. Edge taps and **PREV / NEXT** page the shelf.
+- Home: tap a row to open. Long-press a row for bookmarks, chapters, and cover options. **RESUME** returns to the last book. Edge taps and **PREV / NEXT** page the shelf.
 - Reader: play / pause, slower / faster, back one word, chapter, bookmark, mode badge, ghost clear, and settings.
 - Tap the center viewport to play or pause. Left / right taps jump by the Settings jump size.
 - Drag the Sacred Timeline to scrub. Playback pauses while dragging and the position saves on release.

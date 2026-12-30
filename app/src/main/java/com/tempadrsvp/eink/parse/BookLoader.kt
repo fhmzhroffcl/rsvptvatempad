@@ -14,7 +14,8 @@ object BookLoader {
         val trimmed = text.trim()
         val id = "paste:" + trimmed.hashCode().toUInt().toString(16)
         val chapters = TxtParser.splitChapters(trimmed)
-        return BookDocument(id, "PASTED TEXT", chapters, SourceType.PASTE)
+        val contents = chapters.mapIndexed { index, chapter -> TocEntry(chapter.title, index) }
+        return BookDocument(id, "PASTED TEXT", chapters, SourceType.PASTE, contents = contents)
     }
 
     fun loadFile(file: File): BookDocument {

@@ -21,13 +21,22 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.FileObserver
+import com.tempadrsvp.eink.cover.BookIdentityReader
 import com.tempadrsvp.eink.cover.CoverCache
+import com.tempadrsvp.eink.cover.CoverStamp
+import com.tempadrsvp.eink.cover.CoverStyle
 import com.tempadrsvp.eink.eink.EinkController
 import com.tempadrsvp.eink.i18n.L10n
 import com.tempadrsvp.eink.parse.BookDocument
 import com.tempadrsvp.eink.parse.BookLoader
 import com.tempadrsvp.eink.parse.SampleText
+import com.tempadrsvp.eink.parse.ContentsIndex
 import com.tempadrsvp.eink.parse.SourceType
+import com.tempadrsvp.eink.parse.TocEntry
+import com.tempadrsvp.eink.persist.Bookmark
 import com.tempadrsvp.eink.persist.AppSettings
 import com.tempadrsvp.eink.persist.PrefsStore
 import com.tempadrsvp.eink.persist.ReadingProgress
@@ -46,6 +55,8 @@ import com.tempadrsvp.eink.storage.ShelfBook
 import com.tempadrsvp.eink.storage.StorageAccess
 import com.tempadrsvp.eink.tva.ObGuidebook
 import com.tempadrsvp.eink.ui.BookShelfView
+import com.tempadrsvp.eink.ui.BookmarksView
+import com.tempadrsvp.eink.ui.ChaptersView
 import com.tempadrsvp.eink.ui.FlashOverlayView
 import com.tempadrsvp.eink.ui.FolderBrowserView
 import com.tempadrsvp.eink.ui.HalftoneView
@@ -71,7 +82,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity(), RsvpViewportView.Listener {
 
-    private enum class Screen { SPLASH, ONBOARD, HOME, READER, BROWSE, TVA, IMPORT }
+    private enum class Screen { SPLASH, ONBOARD, HOME, READER, BROWSE, TVA, IMPORT, BOOKMARKS, CHAPTERS }
 
     private lateinit var store: ReadingStore
     private lateinit var root: TemPadFrameLayout
@@ -80,6 +91,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     private lateinit var homeHeader: HomeHeaderView
     private lateinit var homeTimeline: SacredTimelineView
     private lateinit var swipePrompt: TextView
+    private lateinit var coverProgress: TextView
     private lateinit var grantBtn: Button
     private lateinit var shelf: BookShelfView
     private lateinit var pager: ShelfPagerBar
@@ -101,11 +113,20 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     private lateinit var readerBar: ReaderIconBar
     private var bookmarkIndex: Int = -1
     private lateinit var settingsPanel: SettingsPanel
+    private lateinit var bookmarksView: BookmarksView
+    private lateinit var chaptersView: ChaptersView
+    private var contents: List<TocEntry> = emptyList()
+    private var archiveBook: ShelfBook? = null
+    private var pendingPanel: String? = null
+    private var readerKeyLong = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val eink = EinkController()
     private val coverMem = HashMap<String, Bitmap>()
+    private lateinit var coverStore: CoverCache
+    private var booksObserver: FileObserver? = null
+    private var coverPass = 0
 
     private var settings = AppSettings()
     private var book: BookDocument = SampleText.document
@@ -141,6 +162,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         )
         store = ReadingStore(PrefsStore(this))
         settings = store.loadSettings()
+        coverStore = CoverCache(this)
         L10n.set(settings.language)
         eink.enabled = settings.rockchipFastEpd
         pendingLaunch = intent
@@ -176,9 +198,11 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         } else if (screen == Screen.HOME || screen == Screen.BROWSE) {
             refreshLibrary()
         }
+        watchBooksFolder()
         hadStoragePermission = granted
         if (screen == Screen.BROWSE) browser.directory = browseDir
         if (screen == Screen.ONBOARD) onboarding.refreshStorage()
+        if (screen == Screen.TVA) tvaSim.resumeTicks()
         updateGrantButton()
     }
 
@@ -187,9 +211,12 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         pausePlayback()
         persistProgress()
         persistSettings()
+        booksObserver?.stopWatching()
+        if (::tvaSim.isInitialized) tvaSim.pauseTicks()
     }
 
     override fun onDestroy() {
+        booksObserver?.stopWatching()
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
         super.onDestroy()
@@ -202,7 +229,10 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             return
         }
         when (screen) {
-            Screen.READER, Screen.BROWSE, Screen.TVA, Screen.IMPORT -> showHome()
+            Screen.BOOKMARKS -> closeBookmarks()
+            Screen.CHAPTERS -> closeChapters()
+            Screen.TVA -> if (!tvaSim.handleBack()) showHome()
+            Screen.READER, Screen.BROWSE, Screen.IMPORT -> showHome()
             Screen.ONBOARD, Screen.SPLASH -> { }
             Screen.HOME -> super.onBackPressed()
         }
@@ -228,6 +258,12 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setPadding(dp(6), dp(2), dp(6), dp(2))
+        }
+        coverProgress = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            visibility = View.GONE
         }
         grantBtn = Button(this).apply {
             text = L10n.grantStorage()
@@ -257,6 +293,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
                     refreshPager()
                     eink.apply(this@MainActivity.shelf, EinkController.Mode.FULL)
                 }
+                override fun onBookMenu(book: ShelfBook) = showArchiveBookMenu(book)
             }
         }
         pager = ShelfPagerBar(this).apply {
@@ -272,6 +309,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         homeColumn.addView(homeHeader)
         homeColumn.addView(homeTimeline)
         homeColumn.addView(swipePrompt)
+        homeColumn.addView(coverProgress)
         homeColumn.addView(grantBtn)
         homeColumn.addView(shelf)
         homeColumn.addView(pager.root)
@@ -319,7 +357,15 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            listener = ReaderIconBar.Listener { id -> onReaderAction(id) }
+            listener = object : ReaderIconBar.Listener {
+                override fun onAction(id: String) = onReaderAction(id)
+                override fun onLongAction(id: String) {
+                    when (id) {
+                        "MARK" -> openBookmarks()
+                        "CHAPTER" -> openChapters()
+                    }
+                }
+            }
         }
         controls.addView(readerBar)
         timeline = SacredTimelineView(this).apply {
@@ -410,6 +456,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             override fun onCloseSettings() = closeSettings()
             override fun onRunOnboarding() = replayOnboarding()
             override fun onToggleLanguage() = toggleLanguage()
+            override fun onRegenerateCovers() = regenerateCovers()
+            override fun onExportCovers() = exportCovers()
         })
         overlayHost.addView(
             settingsPanel.root,
@@ -454,12 +502,47 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             override fun onOpenGuidebookRsvp() {
                 applyBook(ObGuidebook.document(), persistRecent = false)
             }
+            override fun onOpenCaseRsvp(document: com.tempadrsvp.eink.parse.BookDocument) {
+                applyBook(document, persistRecent = false)
+            }
             override fun onSimChanged() {
                 eink.apply(tvaSim.root, EinkController.Mode.FULL)
             }
         })
         overlayHost.addView(
             tvaSim.root,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        bookmarksView = BookmarksView(this).apply {
+            visibility = View.GONE
+            host = object : BookmarksView.Host {
+                override fun onJump(mark: Bookmark) = jumpToBookmark(mark)
+                override fun onRename(mark: Bookmark) = renameBookmark(mark)
+                override fun onDelete(mark: Bookmark) = deleteBookmark(mark)
+                override fun onCloseBookmarks() = closeBookmarks()
+            }
+        }
+        chaptersView = ChaptersView(this).apply {
+            visibility = View.GONE
+            host = object : ChaptersView.Host {
+                override fun onJumpChapter(entry: TocEntry) = jumpToChapter(entry)
+                override fun onPrevChapter() = jumpChapter(-1)
+                override fun onNextChapter() = jumpChapter(1)
+                override fun onCloseChapters() = closeChapters()
+            }
+        }
+        overlayHost.addView(
+            bookmarksView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        overlayHost.addView(
+            chaptersView,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -521,6 +604,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         tvaSim.hide()
         importModal.hide()
         loadingOverlay.visibility = View.GONE
+        if (::bookmarksView.isInitialized) bookmarksView.visibility = View.GONE
+        if (::chaptersView.isInitialized) chaptersView.visibility = View.GONE
     }
 
     private fun showSplash() {
@@ -574,6 +659,13 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         closeSettings(refresh = false)
         screen = Screen.TVA
         hideAllScreens()
+        tvaSim.state.reducedMotion = settings.reducedMotion
+        tvaSim.incursionFreq = com.tempadrsvp.eink.tva.IncursionScheduler.parse(settings.incursionFreq)
+        tvaSim.state.restorePrunes(settings.prunedEarthIds.split(',').filter { it.isNotBlank() })
+        tvaSim.state.pruneListener = { ids ->
+            settings = settings.copy(prunedEarthIds = ids.joinToString(","))
+            persistSettings()
+        }
         tvaSim.show(Palette.of(settings.darkMode))
         eink.apply(root, EinkController.Mode.FULL)
     }
@@ -637,7 +729,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
 
     private fun maybePromptStorage() {
         if (StorageAccess.hasPermission(this)) return
-        if (settings.storagePromptShown) return
+        if (settings.storagePromptShown && library.size > 1) return
         settings = settings.copy(storagePromptShown = true)
         persistSettings()
         showStoragePrompt()
@@ -680,9 +772,15 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         grantBtn.visibility = if (StorageAccess.hasPermission(this)) View.GONE else View.VISIBLE
     }
 
+    private fun shelfFrame(): Pair<Int, Int> {
+        val viewH = if (shelf.height > 0) shelf.height else 480
+        return shelf.coverPixelSize(viewH)
+    }
+
     private fun refreshLibrary() {
         updateGrantButton()
         val folder = booksFolder()
+        val (frameW, frameH) = shelfFrame()
         if (splashDone && screen == Screen.HOME) {
             loadingOverlay.palette = Palette.of(settings.darkMode)
             loadingOverlay.bindArchive()
@@ -702,22 +800,157 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
                 modified = 0
             )
             val all = listOf(sample) + scanned
-            val items = all.map { shelfBook ->
-                val cover = coverMem[shelfBook.path + ":" + shelfBook.modified]
-                    ?: CoverCache.loadOrCreate(this, shelfBook).also {
-                        coverMem[shelfBook.path + ":" + shelfBook.modified] = it
+            coverStore.sweep(all)
+            val style = CoverStyle.parse(settings.coverStyle)
+            val wifi = onWifi()
+            val pass = ++coverPass
+            val items = ArrayList<ShelfItem>()
+            all.forEachIndexed { index, shelfBook ->
+                val memKey = shelfBook.path + ":" + shelfBook.modified + ":" + style.name
+                val cover = coverMem[memKey]
+                    ?: coverStore.loadCached(shelfBook, style, frameW, frameH)
+                    ?: coverStore.generate(shelfBook, style, stampFor(shelfBook), wifi, frameW = frameW, frameH = frameH).also {
+                        coverMem[memKey] = it
                     }
-                ShelfItem(shelfBook, cover, progressLabelFor(shelfBook))
+                coverMem[memKey] = cover
+                val author = try {
+                    BookIdentityReader.read(shelfBook).author
+                } catch (_: Exception) {
+                    ""
+                }
+                items.add(ShelfItem(shelfBook, cover, progressLabelFor(shelfBook), author))
+                handler.post {
+                    if (pass != coverPass) return@post
+                    coverProgress.visibility = View.VISIBLE
+                    coverProgress.text = "PROCESSING CASE FILES ${index + 1}/${all.size}"
+                    shelf.items = items.toList()
+                }
             }
             handler.post {
+                if (pass != coverPass) return@post
                 library = all
                 shelf.items = items
-                homeHeader.bind(folder.absolutePath, scanned.size)
+                homeHeader.bind(folder.absolutePath, all.size)
+                coverProgress.visibility = View.GONE
+                if (scanned.isEmpty() && !StorageAccess.hasPermission(this@MainActivity)) {
+                    maybePromptStorage()
+                }
                 refreshHomeChrome()
                 refreshPager()
                 loadingOverlay.visibility = View.GONE
                 if (screen == Screen.HOME) eink.apply(root, EinkController.Mode.FULL)
+                retryPendingCovers(all, style)
             }
+        }
+    }
+
+    private fun stampFor(book: ShelfBook): CoverStamp {
+        val progress = store.loadProgress(book.path) ?: return CoverStamp.NEW
+        val pct = if (progress.wordCount > 0) Pages.percent(progress.wordIndex, progress.wordCount) else 0
+        return when {
+            pct >= 99 -> CoverStamp.FINISHED
+            pct > 0 -> CoverStamp.READING
+            else -> CoverStamp.NEW
+        }
+    }
+
+    private fun onWifi(): Boolean {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    private fun retryPendingCovers(books: List<ShelfBook>, style: CoverStyle) {
+        if (!onWifi()) {
+            handler.postDelayed({ if (screen == Screen.HOME) refreshLibrary() }, 30_000L)
+            return
+        }
+        io.execute {
+            books.forEach { book ->
+                val meta = coverStore.readMeta(book)
+                if (meta?.pendingOnline == true && !coverStore.keepOriginal(book)) {
+                    val (frameW, frameH) = shelfFrame()
+                    val bmp = coverStore.generate(book, style, stampFor(book), wifi = true, frameW = frameW, frameH = frameH)
+                    coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
+                }
+            }
+            handler.post {
+                if (screen == Screen.HOME) {
+                    shelf.items = library.map {
+                        ShelfItem(
+                            it,
+                            coverMem[it.path + ":" + it.modified + ":" + style.name],
+                            progressLabelFor(it),
+                            try { BookIdentityReader.read(it).author } catch (_: Exception) { "" }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun watchBooksFolder() {
+        booksObserver?.stopWatching()
+        val folder = booksFolder()
+        if (!folder.exists()) return
+        booksObserver = object : FileObserver(folder.absolutePath, CREATE or DELETE or MOVED_FROM or MOVED_TO or CLOSE_WRITE) {
+            override fun onEvent(event: Int, path: String?) {
+                handler.post { refreshLibrary() }
+            }
+        }
+        booksObserver?.startWatching()
+    }
+
+    private fun regenerateCovers() {
+        coverMem.clear()
+        coverStore.clearAll()
+        refreshLibrary()
+    }
+
+    private fun exportCovers() {
+        val style = CoverStyle.parse(settings.coverStyle)
+        val dest = File(booksFolder(), ".tempad-covers")
+        io.execute {
+            val (frameW, frameH) = shelfFrame()
+            library.forEach { coverStore.export(it, style, dest, frameW, frameH) }
+            handler.post {
+                Toast.makeText(this, "COVERS EXPORTED", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun findAnotherCover(book: ShelfBook) {
+        val style = CoverStyle.parse(settings.coverStyle)
+        val next = (coverStore.readMeta(book)?.candidateIndex ?: 0) + 1
+        io.execute {
+            coverStore.setKeepOriginal(book, false)
+            val (frameW, frameH) = shelfFrame()
+            val bmp = coverStore.generate(book, style, stampFor(book), onWifi(), candidateIndex = next, keepOriginal = false, frameW = frameW, frameH = frameH)
+            coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
+            handler.post { refreshLibrary() }
+        }
+    }
+
+    private fun useEmbeddedCover(book: ShelfBook) {
+        val style = CoverStyle.parse(settings.coverStyle)
+        io.execute {
+            coverStore.setKeepOriginal(book, false)
+            val (frameW, frameH) = shelfFrame()
+            val bmp = coverStore.generate(book, style, stampFor(book), wifi = false, forceEmbedded = true, keepOriginal = false, frameW = frameW, frameH = frameH)
+            coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
+            handler.post { refreshLibrary() }
+        }
+    }
+
+    private fun keepOriginalCover(book: ShelfBook) {
+        val style = CoverStyle.parse(settings.coverStyle)
+        io.execute {
+            coverStore.setKeepOriginal(book, true)
+            val (frameW, frameH) = shelfFrame()
+            val bmp = coverStore.generate(book, style, stampFor(book), wifi = false, keepOriginal = true, frameW = frameW, frameH = frameH)
+            coverMem[book.path + ":" + book.modified + ":" + style.name] = bmp
+            handler.post { refreshLibrary() }
         }
     }
 
@@ -866,6 +1099,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         val saved = store.loadProgress(document.id)
         wordIndex = saved?.wordIndex?.coerceIn(0, (tokenized.wordCount - 1).coerceAtLeast(0)) ?: 0
         bookmarkIndex = store.loadBookmark(document.id)
+        contents = ContentsIndex.resolve(document, tokenized)
         if (saved != null) {
             settings = settings.copy(wpm = saved.wpm)
         }
@@ -878,6 +1112,11 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         persistSettings()
         persistProgress()
         showReader()
+        when (pendingPanel) {
+            "bookmarks" -> openBookmarks()
+            "chapters" -> openChapters()
+        }
+        pendingPanel = null
     }
 
     private fun openUri(uri: Uri) {
@@ -932,8 +1171,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
 
     private fun refreshChrome() {
         val palette = Palette.of(settings.darkMode)
-        val chapter = tokenized.chapterIndexForWord(wordIndex)
-        val chapterTitle = book.chapters.getOrNull(chapter)?.title ?: book.title
+        val chapterTitle = currentChapterName()
         val status = when {
             loading -> L10n.loading()
             playing -> L10n.playing()
@@ -941,7 +1179,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         }
         header.bind(
             title = L10n.orgFull(),
-            subtitle = book.title.uppercase().take(42),
+            subtitle = (book.title + "  //  " + chapterTitle).uppercase().take(42),
             telemetry = Telemetry.statusLine(playing, settings.wpm, wordIndex, settings.darkMode)
         )
         val pages = Pages.pageCount(tokenized.wordCount, book.pageCount)
@@ -1019,6 +1257,14 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             Screen.ONBOARD -> onboarding.rebuild()
             Screen.SPLASH -> splash.invalidate()
             Screen.BROWSE -> browser.invalidate()
+            Screen.BOOKMARKS -> {
+                bookmarksView.palette = palette
+                bookmarksView.invalidate()
+            }
+            Screen.CHAPTERS -> {
+                chaptersView.palette = palette
+                chaptersView.invalidate()
+            }
         }
     }
 
@@ -1105,8 +1351,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         if (newPage != prevPage) {
             val pages = Pages.pageCount(tokenized.wordCount, book.pageCount)
             val pct = Pages.percent(wordIndex, tokenized.wordCount)
-            val chapter = tokenized.chapterIndexForWord(wordIndex)
-            val chapterTitle = book.chapters.getOrNull(chapter)?.title ?: book.title
+            val chapterTitle = currentChapterName()
             timeline.bind(
                 wordIndex = wordIndex,
                 wordCount = tokenized.wordCount,
@@ -1318,28 +1563,45 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     override fun onRightTap() = jumpBySetting(1)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_PAGE_UP -> {
-                handleReaderKey(up = true)
-                return true
-            }
-            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
-                handleReaderKey(up = false)
-                return true
-            }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE -> {
+        if (settings.keyDebug && com.tempadrsvp.eink.input.KeyMap.side(keyCode) == com.tempadrsvp.eink.input.KeyMap.Side.NONE) {
+            android.widget.Toast.makeText(this, "KEY $keyCode", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        when (com.tempadrsvp.eink.input.KeyMap.side(keyCode)) {
+            com.tempadrsvp.eink.input.KeyMap.Side.LEFT -> return handleVolumeKey(up = true, event = event)
+            com.tempadrsvp.eink.input.KeyMap.Side.RIGHT -> return handleVolumeKey(up = false, event = event)
+            com.tempadrsvp.eink.input.KeyMap.Side.CONFIRM -> {
                 if (screen == Screen.READER) togglePlay()
+                if (screen == Screen.BOOKMARKS) bookmarksView.confirm()
+                if (screen == Screen.CHAPTERS) chaptersView.confirm()
+                if (screen == Screen.TVA) tvaSim.handleConfirm()
                 return true
             }
-            KeyEvent.KEYCODE_BACK -> {
+            com.tempadrsvp.eink.input.KeyMap.Side.BACK -> {
                 if (settingsOpen) {
                     closeSettings()
                     return true
                 }
                 if (screen == Screen.ONBOARD || screen == Screen.SPLASH) return true
+                if (screen == Screen.BOOKMARKS) {
+                    closeBookmarks()
+                    return true
+                }
+                if (screen == Screen.CHAPTERS) {
+                    closeChapters()
+                    return true
+                }
+                if (screen == Screen.TVA && tvaSim.handleBack()) return true
                 if (screen != Screen.HOME) {
                     showHome()
                     return true
+                }
+            }
+            com.tempadrsvp.eink.input.KeyMap.Side.NONE -> {
+                if (keyCode == KeyEvent.KEYCODE_BOOKMARK || keyCode == KeyEvent.KEYCODE_MENU) {
+                    if (screen == Screen.READER) {
+                        openBookmarks()
+                        return true
+                    }
                 }
             }
         }
@@ -1416,9 +1678,57 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         }
     }
 
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        val up = com.tempadrsvp.eink.input.KeyMap.isPrevious(keyCode)
+        val down = com.tempadrsvp.eink.input.KeyMap.isNext(keyCode)
+        if ((up || down) && screen == Screen.READER && !settingsOpen && !readerKeyLong) {
+            handleReaderKey(up)
+            return true
+        }
+        if (up || down) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent?): Boolean {
+        if (screen == Screen.READER && com.tempadrsvp.eink.input.KeyMap.isNext(keyCode)) {
+            readerKeyLong = true
+            openBookmarks()
+            return true
+        }
+        if (screen == Screen.READER && com.tempadrsvp.eink.input.KeyMap.isPrevious(keyCode)) {
+            readerKeyLong = true
+            openChapters()
+            return true
+        }
+        return super.onKeyLongPress(keyCode, event)
+    }
+
+    private fun handleVolumeKey(up: Boolean, event: KeyEvent?): Boolean {
+        val repeat = event?.repeatCount ?: 0
+        if (repeat == 0) {
+            readerKeyLong = false
+            event?.startTracking()
+        }
+        if (screen == Screen.READER && !settingsOpen) {
+            // Short press jumps on key up. A hold opens bookmarks or chapters.
+            return true
+        }
+        handleReaderKey(up)
+        return true
+    }
+
     private fun handleReaderKey(up: Boolean) {
         when {
             settingsOpen -> bumpWpm(if (up) settings.wpmStep else -settings.wpmStep)
+            screen == Screen.TVA -> tvaSim.handleKey(up)
+            screen == Screen.BOOKMARKS -> {
+                bookmarksView.step(if (up) -1 else 1)
+                eink.apply(bookmarksView, EinkController.Mode.FULL)
+            }
+            screen == Screen.CHAPTERS -> {
+                chaptersView.step(if (up) -1 else 1)
+                eink.apply(chaptersView, EinkController.Mode.FULL)
+            }
             screen == Screen.READER -> when (settings.volKeyMode) {
                 RsvpOptions.KEYS_WPM -> bumpWpm(if (up) settings.wpmStep else -settings.wpmStep)
                 RsvpOptions.KEYS_PLAY -> if (up) playPlayback() else pausePlayback()
@@ -1449,6 +1759,7 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
     }
 
     private fun applySettingsFromPanel(next: AppSettings) {
+        val previousStyle = settings.coverStyle
         settings = next.copy(
             wpm = Timing.clampWpm(next.wpm),
             chunkMode = RsvpOptions.clampChunk(next.chunkMode),
@@ -1456,6 +1767,13 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             fontStep = next.fontStep.coerceIn(0, 5)
         )
         eink.enabled = settings.rockchipFastEpd
+        if (previousStyle != settings.coverStyle) {
+            coverMem.clear()
+            coverStore.clearAll()
+            refreshLibrary()
+        }
+        tvaSim.state.reducedMotion = settings.reducedMotion
+        tvaSim.incursionFreq = com.tempadrsvp.eink.tva.IncursionScheduler.parse(settings.incursionFreq)
         L10n.set(settings.language)
         persistSettings()
         applyPalette()
@@ -1474,8 +1792,8 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
             "WPM" -> bumpWpm(settings.wpmStep)
             "FASTER" -> bumpWpm(settings.wpmStep)
             "BACK" -> jumpWordBack()
-            "CHAPTER" -> jumpChapter(1)
-            "MARK" -> toggleBookmark()
+            "CHAPTER" -> openChapters()
+            "MARK" -> saveBookmarkHere()
             "MODE" -> cycleModeFromBadge()
             "CLR" -> ghostClear()
             "SET" -> openSettings()
@@ -1488,32 +1806,151 @@ class MainActivity : Activity(), RsvpViewportView.Listener {
         afterJump()
     }
 
-    private fun jumpChapter(direction: Int) {
-        if (screen != Screen.READER || tokenized.wordCount == 0) return
-        val starts = tokenized.chapterStarts
-        if (starts.isEmpty()) return
-        val current = tokenized.chapterIndexForWord(wordIndex)
-        val start = starts.getOrElse(current) { 0 }
-        val target = if (direction >= 0 && wordIndex > start) {
-            current
-        } else {
-            (current + direction).coerceIn(0, starts.lastIndex)
+    private fun currentChapterName(): String {
+        if (contents.isEmpty()) {
+            val chapter = tokenized.chapterIndexForWord(wordIndex)
+            return book.chapters.getOrNull(chapter)?.title ?: book.title
         }
-        wordIndex = starts.getOrElse(target) { start }.coerceIn(0, (tokenized.wordCount - 1).coerceAtLeast(0))
+        val index = ContentsIndex.currentIndex(contents, wordIndex)
+        return contents.getOrNull(index)?.title ?: book.title
+    }
+
+    private fun jumpChapter(direction: Int) {
+        if (tokenized.wordCount == 0 || contents.isEmpty()) return
+        val current = ContentsIndex.currentIndex(contents, wordIndex)
+        val target = (current + direction).coerceIn(0, contents.lastIndex)
+        wordIndex = contents[target].wordIndex.coerceIn(0, (tokenized.wordCount - 1).coerceAtLeast(0))
+        if (screen == Screen.CHAPTERS) {
+            chaptersView.bind(contents, target, book.title)
+        }
+        afterJump()
+        if (screen == Screen.CHAPTERS) showReader()
+    }
+
+    private fun saveBookmarkHere() {
+        if (screen != Screen.READER || tokenized.wordCount == 0) return
+        val snippet = Tokenizer.contextSentence(tokenized.tokens, wordIndex).replace('\n', ' ').take(72)
+        val mark = Bookmark(
+            id = "bm-${book.id.hashCode()}-${wordIndex}-${System.currentTimeMillis()}",
+            bookId = book.id,
+            wordIndex = wordIndex,
+            chapterName = currentChapterName(),
+            percent = Pages.percent(wordIndex, tokenized.wordCount),
+            snippet = snippet,
+            timestamp = System.currentTimeMillis(),
+            label = ""
+        )
+        store.addBookmark(mark)
+        bookmarkIndex = wordIndex
+        readerBar.bookmarked = true
+        Toast.makeText(this, L10n.bookmarkSaved(), Toast.LENGTH_SHORT).show()
+        eink.apply(readerBar, EinkController.Mode.PARTIAL)
+    }
+
+    private fun openBookmarks() {
+        pausePlayback()
+        screen = Screen.BOOKMARKS
+        bookmarksView.palette = Palette.of(settings.darkMode)
+        bookmarksView.bookTitle = book.title
+        bookmarksView.marks = store.loadBookmarks(book.id)
+        bookmarksView.visibility = View.VISIBLE
+        eink.apply(root, EinkController.Mode.FULL)
+    }
+
+    private fun closeBookmarks() {
+        bookmarksView.visibility = View.GONE
+        showReader()
+    }
+
+    private fun jumpToBookmark(mark: Bookmark) {
+        wordIndex = mark.wordIndex.coerceIn(0, (tokenized.wordCount - 1).coerceAtLeast(0))
+        bookmarksView.visibility = View.GONE
+        showReader()
         afterJump()
     }
 
-    private fun toggleBookmark() {
-        if (screen != Screen.READER || tokenized.wordCount == 0) return
-        if (bookmarkIndex >= 0 && bookmarkIndex != wordIndex) {
-            wordIndex = bookmarkIndex.coerceIn(0, tokenized.wordCount - 1)
-            afterJump()
-        } else {
-            bookmarkIndex = wordIndex
-            store.saveBookmark(book.id, bookmarkIndex)
-            readerBar.bookmarked = true
-            Toast.makeText(this, L10n.t("BOOKMARK SET", "TANDA BUKU DISIMPAN"), Toast.LENGTH_SHORT).show()
+    private fun deleteBookmark(mark: Bookmark) {
+        store.deleteBookmark(book.id, mark.id)
+        bookmarksView.marks = store.loadBookmarks(book.id)
+        bookmarkIndex = store.loadBookmark(book.id)
+        readerBar.bookmarked = bookmarkIndex >= 0
+        eink.apply(bookmarksView, EinkController.Mode.FULL)
+    }
+
+    private fun renameBookmark(mark: Bookmark) {
+        val input = EditText(this).apply {
+            typeface = Typeface.MONOSPACE
+            setText(mark.displayLabel())
+            setTextColor(if (settings.darkMode) Color.WHITE else Color.BLACK)
+            setBackgroundColor(if (settings.darkMode) Color.BLACK else Color.WHITE)
         }
+        val dialog = AlertDialog.Builder(this, R.style.Theme_TemPad_Dialog)
+            .setTitle(L10n.rename())
+            .setView(input)
+            .setPositiveButton(L10n.rename()) { _, _ ->
+                store.renameBookmark(book.id, mark.id, input.text?.toString().orEmpty())
+                bookmarksView.marks = store.loadBookmarks(book.id)
+                eink.apply(bookmarksView, EinkController.Mode.FULL)
+            }
+            .setNegativeButton(L10n.cancel(), null)
+            .create()
+        dialog.window?.setWindowAnimations(0)
+        dialog.show()
+    }
+
+    private fun openChapters() {
+        pausePlayback()
+        if (contents.isEmpty()) contents = ContentsIndex.resolve(book, tokenized)
+        screen = Screen.CHAPTERS
+        chaptersView.palette = Palette.of(settings.darkMode)
+        chaptersView.bind(contents, ContentsIndex.currentIndex(contents, wordIndex), book.title)
+        chaptersView.visibility = View.VISIBLE
+        eink.apply(root, EinkController.Mode.FULL)
+    }
+
+    private fun closeChapters() {
+        chaptersView.visibility = View.GONE
+        showReader()
+    }
+
+    private fun jumpToChapter(entry: TocEntry) {
+        wordIndex = entry.wordIndex.coerceIn(0, (tokenized.wordCount - 1).coerceAtLeast(0))
+        chaptersView.visibility = View.GONE
+        showReader()
+        afterJump()
+    }
+
+    private fun showArchiveBookMenu(shelfBook: ShelfBook) {
+        archiveBook = shelfBook
+        val labels = arrayOf(
+            L10n.read(),
+            L10n.bookmarks(),
+            L10n.chapters(),
+            "FIND ANOTHER COVER",
+            "USE EMBEDDED",
+            "KEEP ORIGINAL COVER"
+        )
+        val dialog = AlertDialog.Builder(this, R.style.Theme_TemPad_Dialog)
+            .setTitle(shelfBook.title)
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> openShelfBook(shelfBook)
+                    1 -> openShelfBookThen(shelfBook, bookmarks = true)
+                    2 -> openShelfBookThen(shelfBook, bookmarks = false)
+                    3 -> findAnotherCover(shelfBook)
+                    4 -> useEmbeddedCover(shelfBook)
+                    else -> keepOriginalCover(shelfBook)
+                }
+            }
+            .setNegativeButton(L10n.cancel(), null)
+            .create()
+        dialog.window?.setWindowAnimations(0)
+        dialog.show()
+    }
+
+    private fun openShelfBookThen(shelfBook: ShelfBook, bookmarks: Boolean) {
+        pendingPanel = if (bookmarks) "bookmarks" else "chapters"
+        openShelfBook(shelfBook)
     }
 
     private fun toggleLanguage() {
