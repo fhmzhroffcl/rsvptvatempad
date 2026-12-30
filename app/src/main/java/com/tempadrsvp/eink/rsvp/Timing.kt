@@ -25,17 +25,18 @@ object Timing {
         if (chars.contains(last)) return true
         if (token.length >= 2) {
             val prev = token[token.length - 2]
-            val closer = last == '"' || last == '\'' || last == ')' || last == ']' || last == '”' || last == '’'
+            val closer = last == '"' || last == '\'' || last == ')' || last == ']' || last == '”' || last == '’' ||
+            last == '」' || last == '』' || last == '）' || last == '》'
             if (closer && chars.contains(prev)) return true
         }
         return false
     }
 
     fun isSentenceEnd(token: String): Boolean =
-        endsWithAny(token, charArrayOf('.', '!', '?', '…'))
+        endsWithAny(token, charArrayOf('.', '!', '?', '…', '。', '！', '？'))
 
     fun isClauseBreak(token: String): Boolean =
-        endsWithAny(token, charArrayOf(',', ';', ':', '—', '–'))
+        endsWithAny(token, charArrayOf(',', ';', ':', '—', '–', '，', '、', '；', '：'))
 
     fun delayMultiplier(
         token: String,

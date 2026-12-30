@@ -8,6 +8,9 @@ import android.view.MotionEvent
 import android.view.View
 import com.tempadrsvp.eink.i18n.L10n
 import com.tempadrsvp.eink.persist.Bookmark
+import com.tempadrsvp.eink.text.Cjk
+import com.tempadrsvp.eink.text.CjkDraw
+import com.tempadrsvp.eink.text.CjkFonts
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,6 +58,7 @@ class BookmarksView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(palette.bg)
+        CjkFonts.ensure()
         paint.color = palette.fg
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.5f
@@ -65,7 +69,8 @@ class BookmarksView(context: Context) : View(context) {
         canvas.drawText(L10n.bookmarks(), 20f, 36f, paint)
         paint.typeface = Typeface.MONOSPACE
         paint.textSize = 12f
-        canvas.drawText(bookTitle.uppercase().take(42), 20f, 54f, paint)
+        val shownTitle = if (Cjk.contains(bookTitle)) bookTitle else bookTitle.uppercase()
+        CjkDraw.draw(canvas, CjkDraw.ellipsize(shownTitle, paint, width - 40f), 20f, 54f, paint)
         canvas.drawLine(16f, 62f, width - 16f, 62f, paint)
 
         hits.clear()
@@ -92,7 +97,9 @@ class BookmarksView(context: Context) : View(context) {
                 }
                 paint.textSize = 13f
                 paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                canvas.drawText(mark.displayLabel().uppercase().take(36), 24f, y + 18f, paint)
+                val label = mark.displayLabel()
+                val shown = if (Cjk.contains(label)) label else label.uppercase()
+                CjkDraw.draw(canvas, CjkDraw.ellipsize(shown, paint, width - 48f), 24f, y + 18f, paint)
                 paint.typeface = Typeface.MONOSPACE
                 paint.textSize = 11f
                 val whenSaved = if (mark.timestamp > 0L) {
@@ -100,9 +107,10 @@ class BookmarksView(context: Context) : View(context) {
                 } else {
                     ""
                 }
-                val meta = "${mark.chapterName.uppercase().take(18)}   ${mark.percent}%   W${mark.wordIndex + 1}   $whenSaved".trim()
-                canvas.drawText(meta, 24f, y + 34f, paint)
-                canvas.drawText(mark.snippet.take(48), 24f, y + 46f, paint)
+                val chapter = if (Cjk.contains(mark.chapterName)) mark.chapterName else mark.chapterName.uppercase()
+                val meta = "${chapter}   ${mark.percent}%   W${mark.wordIndex + 1}   $whenSaved".trim()
+                CjkDraw.draw(canvas, CjkDraw.ellipsize(meta, paint, width - 48f), 24f, y + 34f, paint)
+                CjkDraw.draw(canvas, CjkDraw.ellipsize(mark.snippet, paint, width - 48f), 24f, y + 46f, paint)
                 paint.color = palette.fg
             }
         }

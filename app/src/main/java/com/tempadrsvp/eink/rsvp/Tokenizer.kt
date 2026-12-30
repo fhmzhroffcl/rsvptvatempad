@@ -120,6 +120,12 @@ object Tokenizer {
 
     fun splitWords(paragraph: String): List<String> {
         if (paragraph.isBlank()) return emptyList()
+        return CjkSegmenter.split(paragraph)
+    }
+
+    /** Pre-5.3 whitespace split, used to keep old Chinese bookmarks in place. */
+    fun splitWordsLegacy(paragraph: String): List<String> {
+        if (paragraph.isBlank()) return emptyList()
         return paragraph.split(Regex("\\s+")).filter { it.isNotEmpty() }
     }
 
@@ -130,7 +136,7 @@ object Tokenizer {
         val start = tokens.indexOfFirst { it.sentenceIndex == s }.coerceAtLeast(0)
         var end = start
         while (end < tokens.size && tokens[end].sentenceIndex == s) end++
-        val sentence = tokens.subList(start, end).joinToString(" ") { it.text }
+        val sentence = CjkSegmenter.join(tokens.subList(start, end).map { it.text })
         if (sentence.length <= maxChars) return sentence
         // Keep a window around the current word
         val current = tokens[i].text

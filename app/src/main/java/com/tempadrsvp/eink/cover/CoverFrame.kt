@@ -6,6 +6,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import com.tempadrsvp.eink.text.Cjk
+import com.tempadrsvp.eink.text.CjkDraw
+import com.tempadrsvp.eink.text.CjkFonts
 import kotlin.math.abs
 
 object CoverFrame {
@@ -42,7 +45,7 @@ object CoverFrame {
     fun artBoxW(frameW: Int = W): Int = ((ART_RIGHT - ART_LEFT) * frameW / W.toFloat()).toInt().coerceAtLeast(24)
     fun artBoxH(frameH: Int = H): Int = ((ART_BOTTOM - ART_TOP) * frameH / H.toFloat()).toInt().coerceAtLeast(28)
 
-    fun shelfThumb(frameW: Int, frameH: Int): Boolean = frameW < 140 && frameH < 200
+    fun shelfThumb(frameW: Int, frameH: Int): Boolean = frameW != W || frameH != H
 
     /** Shelf thumbnail: art fills the row height. The list already shows the title. */
     fun shelf(
@@ -80,7 +83,7 @@ object CoverFrame {
                 typeface = Typeface.MONOSPACE
                 isAntiAlias = false
             }
-            typographic(c, ink, text, title, titleHash, Rect(2, 2, width - 2, height - 2), 1f)
+            typographic(c, ink, text, title, titleHash, Rect(2, 2, width - 2, height - 2), 1f, showTitle = false)
         }
         c.drawRect(0.5f, 0.5f, width - 0.5f, height - 0.5f, stroke)
         return bmp
@@ -150,7 +153,7 @@ object CoverFrame {
         val header = if (compact) 10f else (11f * s).coerceAtLeast(10f)
         text.textSize = header
         text.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        c.drawText(if (compact) "TVA" else "TVA // CASE FILE", 8f * sx, 14f * sy, text)
+        CjkDraw.draw(c, if (compact) "TVA" else "TVA // CASE FILE", 8f * sx, 14f * sy, text)
         text.typeface = Typeface.MONOSPACE
         if (!compact) c.drawText(fileNo, frameW - 8f * sx - text.measureText(fileNo), 14f * sy, text)
         c.drawLine(6f * sx, 18f * sy, frameW - 6f * sx, 18f * sy, stroke)
@@ -173,15 +176,18 @@ object CoverFrame {
         text.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         val minTitle = if (compact) 11f else if (frameH >= 140) 12f else 11f
         val titleMax = if (compact) frameW - 12f else frameW - 28f * sx
-        val titleLines = fitTitle(title.uppercase(), text, titleMax, if (compact) 12f else (15f * s).coerceAtLeast(minTitle), minTitle)
+        CjkFonts.ensure()
+        val shownTitle = if (Cjk.contains(title)) title else title.uppercase()
+        val shownAuthor = if (Cjk.contains(author)) author else author.uppercase()
+        val titleLines = fitTitle(shownTitle, text, titleMax, if (compact) 12f else (15f * s).coerceAtLeast(minTitle), minTitle)
         text.textSize = titleLines.third
         val titleX = if (compact) 6f else 8f * sx
-        c.drawText(titleLines.first, titleX, frameH - (if (compact) 24f else 26f * sy), text)
-        if (titleLines.second.isNotBlank()) c.drawText(titleLines.second, titleX, frameH - (if (compact) 10f else 12f * sy), text)
+        CjkDraw.draw(c, titleLines.first, titleX, frameH - (if (compact) 24f else 26f * sy), text)
+        if (titleLines.second.isNotBlank()) CjkDraw.draw(c, titleLines.second, titleX, frameH - (if (compact) 10f else 12f * sy), text)
         else {
             text.typeface = Typeface.MONOSPACE
             text.textSize = if (compact) 11f else (13f * s).coerceAtLeast(11f)
-            c.drawText(fitLine(author.uppercase().ifBlank { "UNKNOWN" }, text, titleMax), titleX, frameH - (if (compact) 10f else 12f * sy), text)
+            CjkDraw.draw(c, fitLine(shownAuthor.ifBlank { "UNKNOWN" }, text, titleMax), titleX, frameH - (if (compact) 10f else 12f * sy), text)
         }
         if (!compact) {
             c.drawRect(frameW - 22f * sx, frameH - 36f * sy, frameW - 8f * sx, frameH - 22f * sy, stroke)
@@ -206,7 +212,16 @@ object CoverFrame {
         return bmp
     }
 
-    private fun typographic(c: Canvas, ink: Paint, text: Paint, title: String, hash: Int, art: Rect, s: Float) {
+    private fun typographic(
+        c: Canvas,
+        ink: Paint,
+        text: Paint,
+        title: String,
+        hash: Int,
+        art: Rect,
+        s: Float,
+        showTitle: Boolean = true
+    ) {
         c.drawRect(art, Paint().apply {
             color = Color.BLACK
             style = Paint.Style.STROKE
@@ -225,17 +240,40 @@ object CoverFrame {
         }
         c.drawLine(cx, art.top + 12f, cx, art.bottom - 28f, ink)
         ink.strokeWidth = 1f
+        if (!showTitle) {
+            text.textAlign = Paint.Align.LEFT
+            return
+        }
         text.textAlign = Paint.Align.CENTER
         text.textSize = (13f * s).coerceAtLeast(11f)
         text.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         text.color = Color.BLACK
-        val words = title.uppercase().split(' ').filter { it.isNotBlank() }
+        CjkFonts.ensure()
+        val shown = if (Cjk.contains(title)) title else title.uppercase()
+        val lines = coverLines(shown, 4)
         var ty = art.bottom - 22f * s
-        words.take(4).reversed().forEach { word ->
-            c.drawText(word.take(14), cx, ty, text)
+        lines.reversed().forEach { line ->
+            CjkDraw.draw(c, line, cx, ty, text)
             ty -= 16f * s
         }
         text.textAlign = Paint.Align.LEFT
+    }
+
+    private fun coverLines(title: String, maxLines: Int): List<String> {
+        if (!Cjk.contains(title)) {
+            return title.split(' ').filter { it.isNotBlank() }.take(maxLines).map { it.take(14) }
+        }
+        val chars = title.filter { !it.isWhitespace() }
+        if (chars.isEmpty()) return emptyList()
+        val width = 6
+        val lines = ArrayList<String>()
+        var i = 0
+        while (i < chars.length && lines.size < maxLines) {
+            val end = (i + width).coerceAtMost(chars.length)
+            lines.add(chars.substring(i, end))
+            i = end
+        }
+        return lines
     }
 
     private fun fitRect(srcW: Int, srcH: Int, box: Rect): Rect {
@@ -255,19 +293,23 @@ object CoverFrame {
         var size = start
         while (size >= minSize) {
             paint.textSize = size
-            if (paint.measureText(title) <= maxW) return Triple(title, "", size)
+            if (CjkDraw.measure(title, paint) <= maxW) return Triple(title, "", size)
+            if (Cjk.contains(title) || !title.contains(' ')) {
+                val lines = CjkDraw.wrap(title, paint, maxW, 2)
+                return Triple(lines.getOrElse(0) { title }, lines.getOrElse(1) { "" }, size)
+            }
             val words = title.split(' ').filter { it.isNotBlank() }
             val first = StringBuilder()
             var i = 0
             while (i < words.size) {
                 val next = if (first.isEmpty()) words[i] else first.toString() + " " + words[i]
-                if (paint.measureText(next) > maxW && first.isNotEmpty()) break
+                if (CjkDraw.measure(next, paint) > maxW && first.isNotEmpty()) break
                 first.setLength(0)
                 first.append(next)
                 i++
             }
             val rest = words.drop(i).joinToString(" ")
-            if (rest.isBlank() || (paint.measureText(first.toString()) <= maxW && paint.measureText(rest) <= maxW)) {
+            if (rest.isBlank() || (CjkDraw.measure(first.toString(), paint) <= maxW && CjkDraw.measure(rest, paint) <= maxW)) {
                 return Triple(first.toString(), rest, size)
             }
             size -= 1f
@@ -284,19 +326,19 @@ object CoverFrame {
     }
 
     private fun fitLine(text: String, paint: Paint, maxW: Float): String {
-        if (paint.measureText(text) <= maxW) return text
+        if (CjkDraw.measure(text, paint) <= maxW) return text
         var end = text.length
-        while (end > 1 && paint.measureText(text.take(end)) > maxW) end--
+        while (end > 1 && CjkDraw.measure(text.take(end), paint) > maxW) end--
         return text.take(end)
     }
 
     private fun fitWords(text: String, paint: Paint, maxW: Float): String {
-        if (paint.measureText(text) <= maxW) return text
+        if (CjkDraw.measure(text, paint) <= maxW) return text
         val words = text.split(' ').filter { it.isNotBlank() }
         val kept = StringBuilder()
         words.forEach { word ->
             val next = if (kept.isEmpty()) word else kept.toString() + " " + word
-            if (paint.measureText(next) > maxW) return@forEach
+            if (CjkDraw.measure(next, paint) > maxW) return@forEach
             kept.setLength(0)
             kept.append(next)
         }

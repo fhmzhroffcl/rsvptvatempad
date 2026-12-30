@@ -41,13 +41,61 @@ object TxtParser {
             return String(bytes, 2, bytes.size - 2, Charset.forName("UTF-16BE"))
         }
         if (isValidUtf8(bytes)) {
-            return String(bytes, StandardCharsets.UTF_8)
+            val utf = String(bytes, StandardCharsets.UTF_8)
+            if (!looksLikeLegacyChinese(bytes, utf)) return utf
         }
+        val chinese = bestChinese(bytes)
+        if (chinese != null) return chinese
         return try {
             String(bytes, Charset.forName("windows-1252"))
         } catch (_: Exception) {
             String(bytes, StandardCharsets.ISO_8859_1)
         }
+    }
+
+    private fun looksLikeLegacyChinese(bytes: ByteArray, utf: String): Boolean {
+        if (bytes.none { it < 0 }) return false
+        if (com.tempadrsvp.eink.text.Cjk.contains(utf)) return false
+        return bestChinese(bytes) != null
+    }
+
+    private fun bestChinese(bytes: ByteArray): String? {
+        val names = listOf("GB18030", "GBK", "Big5")
+        var best: String? = null
+        var bestScore = 0
+        for (name in names) {
+            val decoded = decodeStrict(bytes, name) ?: continue
+            val score = chineseScore(decoded)
+            if (score > bestScore) {
+                bestScore = score
+                best = decoded
+            }
+        }
+        return if (bestScore >= 8) best else null
+    }
+
+    private fun decodeStrict(bytes: ByteArray, name: String): String? {
+        return try {
+            val decoder = Charset.forName(name).newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            decoder.decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun chineseScore(text: String): Int {
+        var cjk = 0
+        var bad = 0
+        text.forEach { ch ->
+            when {
+                com.tempadrsvp.eink.text.Cjk.isIdeograph(ch) -> cjk++
+                ch == '\uFFFD' -> bad += 4
+                ch.code < 0x09 -> bad += 2
+            }
+        }
+        return cjk * 3 - bad
     }
 
     private fun isValidUtf8(bytes: ByteArray): Boolean {
@@ -67,7 +115,11 @@ object TxtParser {
         if (normalized.isEmpty()) {
             return listOf(ChapterText("TEXT", ""))
         }
-        val heading = Regex("(?im)^\\s*(chapter\\s+[0-9ivxlcdm]+\\b.*|part\\s+[0-9ivxlcdm]+\\b.*)$")
+        val heading = Regex(
+            "(?im)^\\s*(chapter\\s+[0-9ivxlcdm]+\\b.*|part\\s+[0-9ivxlcdm]+\\b.*|" +
+                "第[0-9０-９零〇○一二三四五六七八九十百千万萬两兩]+[章回節节卷部篇集].*|" +
+                "序章|楔子|前言|后记|後記|尾声|尾聲)$"
+        )
         val lines = normalized.split('\n')
         val chapters = ArrayList<ChapterText>()
         var currentTitle = "TEXT"

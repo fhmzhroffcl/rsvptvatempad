@@ -8,6 +8,8 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import com.tempadrsvp.eink.i18n.L10n
+import com.tempadrsvp.eink.text.CjkDraw
+import com.tempadrsvp.eink.text.CjkFonts
 
 class HudHeaderView @JvmOverloads constructor(
     context: Context,
@@ -58,6 +60,7 @@ class HudHeaderView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(palette.bg)
+        CjkFonts.ensure()
         val w = width.toFloat()
         val h = height.toFloat()
         titlePaint.color = palette.fg
@@ -67,7 +70,7 @@ class HudHeaderView @JvmOverloads constructor(
         subPaint.textSize = h * 0.20f
         TextFit.sizeFor(titlePaint, title, w - 90f, h * 0.32f, 10f)
 
-        canvas.drawText(title, w / 2f, h * 0.34f, titlePaint)
+        CjkDraw.draw(canvas, title, w / 2f, h * 0.34f, titlePaint)
         subPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText("[${L10n.langToggle()}]", w - 8f, h * 0.28f, subPaint)
         subPaint.textAlign = Paint.Align.CENTER

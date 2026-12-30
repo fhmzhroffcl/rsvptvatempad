@@ -13,6 +13,9 @@ import android.util.AttributeSet
 import android.view.View
 import com.tempadrsvp.eink.brand.LogoGeometry
 import com.tempadrsvp.eink.i18n.L10n
+import com.tempadrsvp.eink.text.Cjk
+import com.tempadrsvp.eink.text.CjkDraw
+import com.tempadrsvp.eink.text.CjkFonts
 
 /** Framed TVA book-load / archive-scan overlay. Instant steps, no fades. */
 class LoadingOverlayView @JvmOverloads constructor(
@@ -168,7 +171,9 @@ class LoadingOverlayView @JvmOverloads constructor(
         text.textAlign = Paint.Align.LEFT
         text.textSize = 14f
         text.isFakeBoldText = true
-        canvas.drawText(title.uppercase().take(28), coverBox.right + 18f, 140f, text)
+        CjkFonts.ensure()
+        val shown = if (Cjk.contains(title)) title else title.uppercase()
+        CjkDraw.draw(canvas, CjkDraw.ellipsize(shown, text, width - coverBox.right - 28f), coverBox.right + 18f, 140f, text)
         text.isFakeBoldText = false
         text.textSize = 12f
         canvas.drawText(format, coverBox.right + 18f, 164f, text)

@@ -9,6 +9,9 @@ import android.view.MotionEvent
 import android.view.View
 import com.tempadrsvp.eink.rsvp.RsvpOptions
 import com.tempadrsvp.eink.rsvp.TextFit
+import com.tempadrsvp.eink.text.Cjk
+import com.tempadrsvp.eink.text.CjkDraw
+import com.tempadrsvp.eink.text.CjkFonts
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -125,7 +128,9 @@ class RsvpViewportView @JvmOverloads constructor(
         hintPaint.color = palette.fg
         contextPaint.color = palette.fg
         fill.color = palette.fg
-        val useOrp = rsvpMode == RsvpOptions.MODE_ORP || rsvpMode == RsvpOptions.MODE_BIONIC
+        CjkFonts.ensure()
+        val cjkChunk = Cjk.contains(word)
+        val useOrp = !cjkChunk && (rsvpMode == RsvpOptions.MODE_ORP || rsvpMode == RsvpOptions.MODE_BIONIC)
         val anchorX = if (useOrp) w * (anchorPct / 100f) else w * 0.50f
         val baseline = h * 0.58f
         val fitted = TextFit.fitSize(fontPx) { size ->
@@ -156,20 +161,21 @@ class RsvpViewportView @JvmOverloads constructor(
         }
 
         if (rsvpMode == RsvpOptions.MODE_CONTEXT) {
-            if (prevWord.isNotBlank()) canvas.drawText(prevWord, w / 2f, h * 0.34f, contextPaint)
-            if (nextWord.isNotBlank()) canvas.drawText(nextWord, w / 2f, h * 0.78f, contextPaint)
+            if (prevWord.isNotBlank()) CjkDraw.draw(canvas, prevWord, w / 2f, h * 0.34f, contextPaint)
+            if (nextWord.isNotBlank()) CjkDraw.draw(canvas, nextWord, w / 2f, h * 0.78f, contextPaint)
         }
 
-        val phraseLines = if (word.contains(' ') && wordPaint.measureText(word) > w - 32f) {
-            TextFit.wrapPhrase(word, w - 32f) { wordPaint.measureText(it) }
+        val phraseLines = if (word.contains(' ') && CjkDraw.measure(word, wordPaint) > w - 32f) {
+            TextFit.wrapPhrase(word, w - 32f) { CjkDraw.measure(it, wordPaint) }
         } else {
             listOf(word)
         }
         if (phraseLines.size > 1) {
             drawWrappedPhrase(canvas, phraseLines, w, baseline)
+        } else if (cjkChunk || rsvpMode == RsvpOptions.MODE_CENTER || rsvpMode == RsvpOptions.MODE_CONTEXT) {
+            drawCentered(canvas, w, baseline)
         } else when (rsvpMode) {
             RsvpOptions.MODE_BIONIC -> drawBionic(canvas, anchorX, baseline, useOrp)
-            RsvpOptions.MODE_CENTER, RsvpOptions.MODE_CONTEXT -> drawCentered(canvas, w, baseline)
             else -> drawOrp(canvas, anchorX, baseline)
         }
 
@@ -187,10 +193,10 @@ class RsvpViewportView @JvmOverloads constructor(
         wordPaint.textSize = size
         boldPaint.textSize = size
         if (text.contains(' ')) {
-            val lines = TextFit.wrapPhrase(text, width - 32f) { wordPaint.measureText(it) }
-            return lines.all { wordPaint.measureText(it) <= width - 32f } && size * 2.4f < height * 0.5f
+            val lines = TextFit.wrapPhrase(text, width - 32f) { CjkDraw.measure(it, wordPaint) }
+            return lines.all { CjkDraw.measure(it, wordPaint) <= width - 32f } && size * 2.4f < height * 0.5f
         }
-        if (!useOrp) return wordPaint.measureText(text) <= width - 32f
+        if (!useOrp) return CjkDraw.measure(text, wordPaint) <= width - 32f
         if (rsvpMode == RsvpOptions.MODE_BIONIC) {
             val parts = text.split(' ')
             var total = 0f
@@ -205,9 +211,9 @@ class RsvpViewportView @JvmOverloads constructor(
             return start >= 16f && start + total * 1.2f <= width - 16f
         }
             val idx = focalIndex.coerceIn(0, text.lastIndex)
-            val before = wordPaint.measureText(text.substring(0, idx)) * 1.15f
-            val focal = boldPaint.measureText(text.substring(idx, idx + 1)) * 1.15f
-            val after = wordPaint.measureText(text.substring(idx + 1)) * 1.15f
+            val before = CjkDraw.measure(text.substring(0, idx), wordPaint) * 1.15f
+            val focal = CjkDraw.measure(text.substring(idx, idx + 1), boldPaint) * 1.15f
+            val after = CjkDraw.measure(text.substring(idx + 1), wordPaint) * 1.15f
             val start = anchorX - before - focal / 2f
             return start >= 16f && start + before + focal + after <= width - 16f
     }
@@ -216,8 +222,7 @@ class RsvpViewportView @JvmOverloads constructor(
         val gap = fittedFontPx * 1.15f
         val top = baseline - gap * (lines.size - 1) / 2f
         lines.forEachIndexed { i, line ->
-            val textW = boldPaint.measureText(line)
-            canvas.drawText(line, (w - textW) / 2f, top + i * gap, boldPaint)
+            CjkDraw.draw(canvas, line, w / 2f, top + i * gap, boldPaint)
         }
     }
 
@@ -226,20 +231,20 @@ class RsvpViewportView @JvmOverloads constructor(
         val before = word.substring(0, idx)
         val focal = word.substring(idx, idx + 1)
         val after = word.substring(idx + 1)
-        val beforeW = wordPaint.measureText(before)
-        val focalW = boldPaint.measureText(focal)
+        val beforeW = CjkDraw.measure(before, wordPaint)
+        val focalW = CjkDraw.measure(focal, boldPaint)
         val startX = anchorX - beforeW - focalW / 2f
-        canvas.drawText(before, startX, baseline, wordPaint)
+        CjkDraw.draw(canvas, before, startX, baseline, wordPaint)
         drawFocal(canvas, focal, startX + beforeW, baseline, focalW, anchorX)
-        canvas.drawText(after, startX + beforeW + focalW, baseline, wordPaint)
+        CjkDraw.draw(canvas, after, startX + beforeW + focalW, baseline, wordPaint)
         drawTicks(canvas, anchorX, baseline)
     }
 
     private fun drawCentered(canvas: Canvas, w: Float, baseline: Float) {
         val paint = if (focalStyle == RsvpOptions.FOCAL_NONE) wordPaint else boldPaint
-        val textW = paint.measureText(word)
+        val textW = CjkDraw.measure(word, paint)
         val startX = (w - textW) / 2f
-        canvas.drawText(word, startX, baseline, paint)
+        CjkDraw.draw(canvas, word, startX, baseline, paint)
         if (focalStyle == RsvpOptions.FOCAL_UNDERLINE) {
             canvas.drawLine(startX, baseline + 4f, startX + textW, baseline + 4f, tickPaint)
         }
@@ -305,14 +310,14 @@ class RsvpViewportView @JvmOverloads constructor(
                 val top = baseline - fittedFontPx * 0.92f
                 val bot = baseline + fittedFontPx * 0.18f
                 canvas.drawRect(x - 2f, top, x + focalW + 2f, bot, fill)
-                canvas.drawText(focal, x, baseline, invertPaint)
+                CjkDraw.draw(canvas, focal, x, baseline, invertPaint)
             }
             RsvpOptions.FOCAL_UNDERLINE -> {
-                canvas.drawText(focal, x, baseline, boldPaint)
+                CjkDraw.draw(canvas, focal, x, baseline, boldPaint)
                 canvas.drawLine(x, baseline + 4f, x + focalW, baseline + 4f, tickPaint)
             }
-            RsvpOptions.FOCAL_NONE -> canvas.drawText(focal, x, baseline, wordPaint)
-            else -> canvas.drawText(focal, x, baseline, boldPaint)
+            RsvpOptions.FOCAL_NONE -> CjkDraw.draw(canvas, focal, x, baseline, wordPaint)
+            else -> CjkDraw.draw(canvas, focal, x, baseline, boldPaint)
         }
     }
 
